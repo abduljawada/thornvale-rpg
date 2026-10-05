@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyBattleTalk, applyNpcActions, battleTurn, buyItem, BLOCKED_TILES, ENEMIES, ITEMS, MAIN_QUEST, MAPS, newGame, NPCS,
-  onEnemyDefeated, parseActions, questReady, rest, startBattle, travel, type Roll,
+  applyNpcActions, buyItem, BLOCKED_TILES, ENEMIES, ITEMS, MAIN_QUEST, MAPS, newGame, NPCS,
+  onEnemyDefeated, parseActions, questReady, rest, travel, type Roll,
 } from './index.ts';
 
 const roll = (total: number): Roll => ({ d20: total, mod: 0, total });
@@ -80,21 +80,13 @@ describe('npc actions (LLM proposes, engine decides)', () => {
   });
 });
 
-describe('combat and progression', () => {
-  it('wins a fight, levels up and grants loot', () => {
+describe('progression', () => {
+  it('defeating enemies grants loot and levels', () => {
     let s = newGame();
-    let b = startBattle('slime', 'x');
-    for (let i = 0; i < 30 && !b.over; i++) ({ state: s, battle: b } = battleTurn(s, b, { type: 'attack' }, fixed(0.5)));
-    expect(b.over).toBe('win');
     s = onEnemyDefeated(s, 'slime', fixed(0)).state;
     expect(s.player.inventory.slime_gel).toBe(1);
     s = onEnemyDefeated(s, 'hollow_king', fixed(0.99)).state;
     expect(s.player.level).toBeGreaterThan(1);
-  });
-
-  it('bosses cannot be talked out of a fight', () => {
-    const r = applyBattleTalk(newGame(), startBattle('hollow_king', 'b'), 'surrender', true, fixed(0.5));
-    expect(r.battle.over).toBeNull();
   });
 
   it('resting costs gold and heals', () => {
@@ -103,15 +95,5 @@ describe('combat and progression', () => {
     const r = rest(s, 'odo');
     expect(r.state.player.hp).toBe(r.state.player.maxHp);
     expect(r.state.player.gold).toBe(22);
-  });
-});
-
-describe('battle move validation', () => {
-  it('rejects unknown moves without giving the enemy a free turn', () => {
-    const s = newGame('T');
-    const b = startBattle('slime', 'x');
-    const r = battleTurn(s, b, { type: 'nope' } as never, () => 0.5);
-    expect(r.ok).toBe(false);
-    expect(r.state.player.hp).toBe(s.player.hp);
   });
 });

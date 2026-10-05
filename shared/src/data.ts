@@ -1,4 +1,4 @@
-import type { EnemyDef, ItemDef, NpcDef, QuestDef } from './types.ts';
+import type { Abilities, Ability, EnemyDef, ItemDef, NpcDef, QuestDef } from './types.ts';
 export { MAPS } from './maps.generated.ts';
 
 const items: ItemDef[] = [
@@ -10,22 +10,25 @@ const items: ItemDef[] = [
   { id: 'steel_sword', name: 'Steel Sword', kind: 'weapon', price: 140, atk: 9, desc: '+9 ATK.', color: '#e4ecf4' },
   { id: 'leather_armor', name: 'Leather Armor', kind: 'armor', price: 40, def: 2, desc: '+2 DEF.', color: '#8a5a32' },
   { id: 'chain_mail', name: 'Chain Mail', kind: 'armor', price: 120, def: 5, desc: '+5 DEF.', color: '#9aa4ae' },
-  { id: 'slime_gel', name: 'Slime Gel', kind: 'material', price: 4, desc: 'Sticky. Herbalists like it.', color: '#6fdc8c' },
-  { id: 'wolf_pelt', name: 'Wolf Pelt', kind: 'material', price: 10, desc: 'Warm grey fur.', color: '#8b8f99' },
-  { id: 'goblin_totem', name: 'Goblin Totem', kind: 'material', price: 16, desc: 'A crude carved idol.', color: '#c2a14a' },
-  { id: 'glowshroom', name: 'Glowshroom', kind: 'material', price: 8, desc: 'Glows faintly blue.', color: '#5fd3f3' },
+  { id: 'torch', name: 'Torch', kind: 'tool', price: 2, desc: 'A burning brand. Throw it to set things alight.', color: '#ff9a2e', tags: ['fire_source', 'light', 'wooden'], thrown: { element: 'fire' } },
+  { id: 'lamp_oil', name: 'Lamp Oil', kind: 'tool', price: 5, desc: 'A flask of oil. Throw it to make a slick, flammable puddle.', color: '#c9a227', tags: ['flammable', 'liquid', 'slippery'], thrown: { element: 'oil', radius: 1 } },
+  { id: 'water_flask', name: 'Water Flask', kind: 'tool', price: 1, desc: 'Douses fire. Makes things wet.', color: '#5aa0e6', tags: ['liquid'], thrown: { element: 'water', radius: 1 } },
+  { id: 'slime_gel', name: 'Slime Gel', kind: 'material', price: 4, desc: 'Sticky. Herbalists like it.', color: '#6fdc8c', tags: ['sticky', 'gooey'] },
+  { id: 'wolf_pelt', name: 'Wolf Pelt', kind: 'material', price: 10, desc: 'Warm grey fur.', color: '#8b8f99', tags: ['soft', 'flammable'] },
+  { id: 'goblin_totem', name: 'Goblin Totem', kind: 'material', price: 16, desc: 'A crude carved idol.', color: '#c2a14a', tags: ['shiny', 'goblin_relic'] },
+  { id: 'glowshroom', name: 'Glowshroom', kind: 'material', price: 8, desc: 'Glows faintly blue.', color: '#5fd3f3', tags: ['glowing', 'plant'] },
   { id: 'elder_amulet', name: "Elder's Amulet", kind: 'armor', price: 0, def: 3, desc: '+3 DEF. Wards off the Hollow.', color: '#f2d46b' },
   { id: 'hollow_crown', name: 'Hollow Crown', kind: 'quest', price: 0, desc: 'The cursed crown of the Hollow King.', color: '#7b5cff' },
 ];
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(items.map((i) => [i.id, i]));
 
 const enemies: EnemyDef[] = [
-  { id: 'slime', name: 'Green Slime', hp: 12, atk: 4, def: 0, xp: 10, gold: 3, loot: [{ item: 'slime_gel', chance: 0.7 }], color: '#5ccf6e', persona: 'A wobbling blob. It mostly gurgles.' },
-  { id: 'wolf', name: 'Grey Wolf', hp: 18, atk: 6, def: 1, xp: 16, gold: 4, loot: [{ item: 'wolf_pelt', chance: 0.6 }], color: '#8b8f99', persona: 'A hungry wolf. Growls, snarls, can be scared off.' },
-  { id: 'goblin', name: 'Goblin Raider', hp: 24, atk: 7, def: 2, xp: 24, gold: 10, loot: [{ item: 'goblin_totem', chance: 0.5 }, { item: 'potion', chance: 0.15 }], color: '#7fb04a', persona: 'A greedy, cowardly goblin who speaks broken Common and loves shiny things.' },
-  { id: 'skeleton', name: 'Crypt Skeleton', hp: 30, atk: 9, def: 3, xp: 35, gold: 12, loot: [{ item: 'potion', chance: 0.25 }], color: '#e8e2cf', persona: 'A rattling undead soldier bound to the Hollow King. Speaks in hollow whispers.' },
-  { id: 'bandit', name: 'Sly Finn', hp: 36, atk: 8, def: 3, xp: 45, gold: 35, loot: [{ item: 'iron_sword', chance: 0.5 }], color: '#9b4dca', persona: 'A charming bandit who prefers talking to fighting.' },
-  { id: 'hollow_king', name: 'The Hollow King', hp: 95, atk: 12, def: 4, xp: 220, gold: 150, loot: [{ item: 'hollow_crown', chance: 1 }], color: '#7b5cff', boss: true, persona: 'An ancient, arrogant lich-king who wants to drain the life from Thornvale. Speaks grandly.' },
+  { id: 'slime', name: 'Green Slime', hp: 12, atk: 4, def: 0, xp: 10, gold: 3, loot: [{ item: 'slime_gel', chance: 0.7 }], color: '#5ccf6e', persona: 'A wobbling blob. It mostly gurgles.', tags: ['ooze', 'mindless'], speed: 3 },
+  { id: 'wolf', name: 'Grey Wolf', hp: 18, atk: 6, def: 1, xp: 16, gold: 4, loot: [{ item: 'wolf_pelt', chance: 0.6 }], color: '#8b8f99', persona: 'A hungry wolf. Growls, snarls, can be scared off.', tags: ['beast', 'afraid_of_fire'], speed: 6 },
+  { id: 'goblin', name: 'Goblin Raider', hp: 24, atk: 7, def: 2, xp: 24, gold: 10, loot: [{ item: 'goblin_totem', chance: 0.5 }, { item: 'potion', chance: 0.15 }], color: '#7fb04a', persona: 'A greedy, cowardly goblin who speaks broken Common and loves shiny things.', tags: ['humanoid', 'greedy', 'cowardly'], speed: 5, smart: true },
+  { id: 'skeleton', name: 'Crypt Skeleton', hp: 30, atk: 9, def: 3, xp: 35, gold: 12, loot: [{ item: 'potion', chance: 0.25 }], color: '#e8e2cf', persona: 'A rattling undead soldier bound to the Hollow King. Speaks in hollow whispers.', tags: ['undead', 'brittle', 'fearless'], speed: 4 },
+  { id: 'bandit', name: 'Sly Finn', hp: 36, atk: 8, def: 3, xp: 45, gold: 35, loot: [{ item: 'iron_sword', chance: 0.5 }], color: '#9b4dca', persona: 'A charming bandit who prefers talking to fighting.', tags: ['humanoid'], speed: 5, smart: true },
+  { id: 'hollow_king', name: 'The Hollow King', hp: 95, atk: 12, def: 4, xp: 220, gold: 150, loot: [{ item: 'hollow_crown', chance: 1 }], color: '#7b5cff', boss: true, persona: 'An ancient, arrogant lich-king who wants to drain the life from Thornvale. Speaks grandly.', tags: ['undead', 'fearless', 'hates_light'], speed: 3, smart: true },
 ];
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(enemies.map((e) => [e.id, e]));
 
@@ -46,7 +49,7 @@ const npcs: NpcDef[] = [
     goals: 'Make a profit and get wolf pelts for the coming winter.',
     secret: 'He secretly buys goods from Sly Finn the bandit.',
     greeting: 'Welcome, welcome, friend! Finest goods this side of the mountains!',
-    canGive: ['bread'], givesQuests: true, shop: { stock: ['bread', 'potion', 'ether'], maxDiscount: 0.3 },
+    canGive: ['bread'], givesQuests: true, shop: { stock: ['bread', 'potion', 'ether', 'torch', 'lamp_oil', 'water_flask'], maxDiscount: 0.3 },
   },
   {
     id: 'tilda', name: 'Tilda', title: 'Blacksmith', role: 'smith', map: 'village', x: 6, y: 13,
@@ -110,3 +113,55 @@ export const COLLECTIBLES = ['slime_gel', 'wolf_pelt', 'goblin_totem', 'glowshro
 export const HUNTABLE = ['slime', 'wolf', 'goblin', 'skeleton'];
 export const MAX_GENERATED_ACTIVE = 3;
 export const STARTING_ITEMS: Record<string, number> = { wooden_sword: 1, potion: 2, bread: 2 };
+
+export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+export const ABILITY_NAMES: Record<Ability, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+export const DEFAULT_ABILITIES: Abilities = { str: 14, dex: 14, con: 13, int: 10, wis: 12, cha: 12 };
+
+export interface PropStateDef { verbs: string[]; tags: string[]; blocks?: boolean }
+export interface PropKindDef { name: string; desc: string; initial: string; reach?: number; states: Record<string, PropStateDef> }
+
+/** Every interactive object. Verbs per state are the only interactions the engine allows. */
+export const PROP_KINDS: Record<string, PropKindDef> = {
+  wall_torch: { name: 'Wall torch', desc: 'A torch in an iron bracket.', initial: 'lit', states: {
+    lit: { verbs: ['take', 'knock_down', 'extinguish'], tags: ['fire_source', 'light', 'mounted'] },
+    out: { verbs: [], tags: ['mounted'] } } },
+  brazier: { name: 'Brazier', desc: 'An iron bowl of hot coals.', initial: 'lit', states: {
+    lit: { verbs: ['kick_over', 'take', 'extinguish'], tags: ['fire_source', 'light', 'heavy', 'metal'], blocks: true },
+    out: { verbs: ['kick_over'], tags: ['heavy', 'metal'], blocks: true },
+    spilled: { verbs: [], tags: ['metal'] } } },
+  campfire: { name: 'Campfire', desc: 'A crackling camp fire.', initial: 'lit', states: {
+    lit: { verbs: ['take', 'extinguish'], tags: ['fire_source', 'light'], blocks: true },
+    out: { verbs: [], tags: ['ash'] } } },
+  oil_barrel: { name: 'Oil barrel', desc: 'A barrel sloshing with lamp oil.', initial: 'full', states: {
+    full: { verbs: ['smash', 'kick_over'], tags: ['flammable', 'liquid', 'wooden', 'heavy', 'explosive'], blocks: true },
+    broken: { verbs: [], tags: ['wooden'] } } },
+  water_barrel: { name: 'Water barrel', desc: 'A rain barrel full of water.', initial: 'full', states: {
+    full: { verbs: ['smash', 'kick_over'], tags: ['liquid', 'wooden', 'heavy'], blocks: true },
+    broken: { verbs: [], tags: ['wooden'] } } },
+  powder_keg: { name: 'Powder keg', desc: 'Goblin blasting powder. Keep away from flames.', initial: 'full', states: {
+    full: { verbs: ['push'], tags: ['explosive', 'flammable', 'wooden'], blocks: true },
+    gone: { verbs: [], tags: ['scorched'] } } },
+  chandelier: { name: 'Chandelier', desc: 'A heavy iron ring of candles, hanging from a rope anchored to the wall.', initial: 'hanging', reach: 3, states: {
+    hanging: { verbs: ['cut_rope'], tags: ['hanging', 'heavy', 'metal', 'fire_source', 'rope'] },
+    fallen: { verbs: [], tags: ['metal', 'wreckage'] } } },
+  cracked_pillar: { name: 'Cracked pillar', desc: 'A crumbling stone pillar. One good shove might topple it.', initial: 'standing', states: {
+    standing: { verbs: ['push'], tags: ['stone', 'heavy', 'cracked', 'cover'], blocks: true },
+    collapsed: { verbs: [], tags: ['stone'] } } },
+  crate: { name: 'Crate', desc: 'A wooden supply crate.', initial: 'whole', states: {
+    whole: { verbs: ['smash', 'push'], tags: ['wooden', 'flammable', 'cover'], blocks: true },
+    broken: { verbs: [], tags: ['wooden', 'splinters'] } } },
+  bramble: { name: 'Bramble thicket', desc: 'Dry, thorny brambles.', initial: 'thick', states: {
+    thick: { verbs: ['cut'], tags: ['plant', 'flammable', 'thorny', 'dry'], blocks: true },
+    cleared: { verbs: [], tags: [] } } },
+};
+
+/** Verbs that need a target tile (next to the prop) or a push direction. */
+export const VERB_TARGET: Record<string, 'tile' | 'dir' | undefined> = { knock_down: 'tile', kick_over: 'tile', push: 'dir' };
+export const VERB_NAMES: Record<string, string> = { take: 'Take', knock_down: 'Knock down', extinguish: 'Put out', kick_over: 'Kick over', smash: 'Smash', push: 'Push', cut_rope: 'Cut the rope', cut: 'Cut through' };
+
+export const SKILLS_DEF = {
+  power: { name: 'Power Strike', mp: 3, desc: 'Melee attack with an extra damage die' },
+  heal: { name: 'Mend', mp: 4, desc: 'Heal 15 + 3/level HP' },
+} as const;
+export const SKILLS = SKILLS_DEF;

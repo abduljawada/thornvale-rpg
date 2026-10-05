@@ -2,10 +2,11 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BattleOutcomeSchema, ENEMIES, NPCS, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
+import { randomUUID } from 'node:crypto';
+import { BattleOutcomeSchema, ENEMIES, NPCS, parsePlan, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
 import { chatJson, chatText, client, MODEL, streamChat } from './llm.ts';
-import { mockBattleTalk, mockNarrate, mockNpcReply } from './mock.ts';
-import { battleTalkPrompt, narratePrompt, npcSystemPrompt, npcUserPrompt } from './prompts.ts';
+import { mockBattleTalk, mockGmPlan, mockNarrate, mockNpcReply } from './mock.ts';
+import { battleTalkPrompt, gmPrompt, narratePrompt, npcSystemPrompt, npcUserPrompt } from './prompts.ts';
 import { ReplySplitter } from './talk.ts';
 
 const app = express();
@@ -68,6 +69,43 @@ app.post('/api/battle/talk', async (req, res) => {
     log('battle talk error', e?.message);
     res.json({ reply: '...', outcome: 'none', dc: 99, roll, success: false });
   }
+});
+
+// Plans are held server-side so the dice (and the one allowed reroll) can't be chosen by the client.
+const plans = new Map<string, { plan: GmPlan; rolls: number; at: number }>();
+const PLAN_TTL = 10 * 60_000;
+
+app.post('/api/gm/act', async (req, res) => {
+  const { scene, text, tone } = (req.body ?? {}) as { scene: GmScene; text: string; tone: string };
+  if (!scene?.you || typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'bad request' });
+  const t0 = Date.now();
+  try {
+    let raw: unknown;
+    if (!client) raw = mockGmPlan(scene, text);
+    else {
+      const p = gmPrompt(scene, text, tone);
+      raw = await chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }]);
+    }
+    const plan = parsePlan(raw);
+    if (!plan) return res.json({ id: null, plan: { interpretation: '', feasible: false, reason: 'The GM is puzzled. Try rephrasing.', on_success: [], on_failure: [], narration: { success: '', failure: '' } } });
+    const now = Date.now();
+    for (const [k, v] of plans) if (now - v.at > PLAN_TTL) plans.delete(k);
+    const id = randomUUID();
+    plans.set(id, { plan, rolls: 0, at: now });
+    log(`gm act ${Date.now() - t0}ms feasible=${plan.feasible} ops=${plan.on_success.map((o) => o.op).join(',')}`);
+    res.json({ id, plan });
+  } catch (e: any) {
+    log('gm act error', e?.message);
+    res.status(502).json({ error: e?.status === 401 ? 'Invalid OpenAI API key.' : 'The GM is lost in thought (AI error). Try again.' });
+  }
+});
+
+app.post('/api/gm/roll', (req, res) => {
+  const entry = plans.get(String(req.body?.id ?? ''));
+  if (!entry) return res.status(404).json({ error: 'unknown plan' });
+  if (entry.rolls >= 2) return res.status(409).json({ error: 'no more rerolls' });
+  entry.rolls++;
+  res.json({ dice: [d20(), d20()], reroll: entry.rolls > 1 });
 });
 
 app.post('/api/narrate', async (req, res) => {

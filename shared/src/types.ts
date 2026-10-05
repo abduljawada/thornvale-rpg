@@ -1,4 +1,10 @@
-export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material' | 'quest';
+export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material' | 'quest' | 'tool';
+
+export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
+export type Abilities = Record<Ability, number>;
+export type Element = 'fire' | 'water' | 'cold' | 'oil';
+export type SurfaceKind = 'oil' | 'water' | 'ice' | 'fire' | 'smoke' | 'web' | 'rubble';
+export type StatusKind = 'burning' | 'prone' | 'restrained' | 'stunned' | 'wet' | 'frightened';
 
 export interface ItemDef {
   id: string;
@@ -11,6 +17,10 @@ export interface ItemDef {
   heal?: number;
   mana?: number;
   color: string;
+  /** Physical properties the GM and the simulation reason about. */
+  tags?: string[];
+  /** What happens when the item is thrown at a tile. */
+  thrown?: { element?: Element; radius?: number; damage?: number };
 }
 
 export type NpcRole = 'elder' | 'shop' | 'smith' | 'inn' | 'guard' | 'herbalist' | 'bandit';
@@ -47,6 +57,10 @@ export interface EnemyDef {
   color: string;
   boss?: boolean;
   persona: string;
+  tags?: string[];
+  speed?: number;
+  /** Smart enemies use props (kick braziers, ignite oil). */
+  smart?: boolean;
 }
 
 export interface DoorDef {
@@ -76,6 +90,34 @@ export interface MapDef {
   spawns: SpawnDef[];
   pickups: { id: string; item: string; x: number; y: number }[];
   start: { x: number; y: number };
+  props: PropPlacement[];
+  surfaces: { x: number; y: number; kind: SurfaceKind }[];
+}
+
+export interface PropPlacement {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  state?: string;
+}
+
+export interface PropInstance {
+  kind: string;
+  x: number;
+  y: number;
+  state: string;
+}
+
+export interface Surface {
+  kind: SurfaceKind;
+  turns: number;
+}
+
+/** Mutable per-map world state: props move/break, surfaces spread and fade. */
+export interface MapWorld {
+  props: Record<string, PropInstance>;
+  surfaces: Record<string, Surface>;
 }
 
 export type QuestObjective =
@@ -121,6 +163,7 @@ export interface Player {
   maxMp: number;
   atk: number;
   def: number;
+  abilities: Abilities;
   level: number;
   xp: number;
   gold: number;
@@ -132,7 +175,7 @@ export interface Player {
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   player: Player;
   quests: Record<string, QuestState>;
   questDefs: Record<string, QuestDef>;
@@ -142,6 +185,9 @@ export interface GameState {
   pickedUp: string[];
   log: string[];
   createdAt: number;
+  world: Record<string, MapWorld>;
+  /** D&D-style inspiration: spend to reroll an improvised check. Capped at 1. */
+  inspiration: number;
 }
 
 export type EventKind = 'info' | 'gain' | 'loss' | 'check' | 'quest' | 'warn' | 'level';

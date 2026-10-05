@@ -101,3 +101,31 @@ small, .muted { color: var(--muted); font-size: 0.85em; }
   .battle-bottom { grid-template-columns: 1fr; } .hero-card { display: none; }
   .shop-cols, .rels { grid-template-columns: 1fr; }
 }
+
+/* ---------- in-world encounter ---------- */
+.enc-top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 20; pointer-events: none; }
+.enc-top .init { display: flex; gap: 4px; padding: 4px 8px; align-items: center; }
+.enc-top .init span { padding: 2px 6px; border-radius: 4px; background: #0006; font-size: 12px; }
+.enc-top .init span.cur { background: #ffd23f; color: #000; }
+.enc-top .init span.enemy { border: 1px solid #e0445a; }
+.enc-bar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: min(880px, 96vw); z-index: 20; display: flex; flex-direction: column; gap: 6px; }
+.enc-row { display: flex; gap: 6px; align-items: stretch; }
+.enc-row > .panel { padding: 8px; }
+.enc-hero { min-width: 170px; }
+.enc-log { flex: 1; max-height: 112px; overflow-y: auto; font-size: 12px; }
+.enc-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.enc-actions button { font-size: 12px; padding: 5px 8px; }
+.enc-actions button.on { background: #ffd23f; color: #000; }
+.enc-hint { font-size: 12px; opacity: 0.85; }
+.improv { position: absolute; bottom: 8px; right: 8px; width: min(420px, 96vw); z-index: 30; display: flex; flex-direction: column; gap: 6px; }
+.improv textarea { width: 100%; min-height: 54px; resize: vertical; }
+.improv .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.improv .chips button { font-size: 11px; padding: 3px 6px; }
+.plan-card .interp { font-weight: bold; margin-bottom: 4px; }
+.plan-card .odds { font-size: 18px; color: #ffd23f; margin: 4px 0; }
+.plan-card ul { margin: 4px 0 4px 16px; padding: 0; font-size: 12px; }
+.plan-card .dropped { font-size: 11px; color: #ff9a9a; }
+.plan-card .narr { font-style: italic; margin: 6px 0; }
+.insp { color: #ffd23f; font-weight: bold; }
+.act-btn { position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: 15; }
+.abilities { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; margin: 4px 0; }

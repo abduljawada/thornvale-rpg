@@ -1,11 +1,11 @@
 import type { NewQuest, NpcAction, Roll } from './actions.ts';
-import { COLLECTIBLES, ENEMIES, HUNTABLE, ITEMS, MAIN_QUEST, MAPS, MAX_GENERATED_ACTIVE, NPCS, STARTING_ITEMS } from './data.ts';
-import type { GameEvent, GameState, NpcState, Player, QuestDef, Result } from './types.ts';
+import { COLLECTIBLES, DEFAULT_ABILITIES, ENEMIES, HUNTABLE, ITEMS, MAIN_QUEST, MAPS, MAX_GENERATED_ACTIVE, NPCS, STARTING_ITEMS } from './data.ts';
+import type { Abilities, Ability, GameEvent, GameState, NpcState, Player, QuestDef, Result } from './types.ts';
 
 export type Rng = () => number;
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const clone = <T>(v: T): T => structuredClone(v);
+export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+export const clone = <T>(v: T): T => structuredClone(v);
 
 export const BLOCKED_TILES = new Set(['T', 'H', 'R', '~', 'W', '#', '^', 't', 'P', 'd']);
 
@@ -23,17 +23,42 @@ export function newNpcState(): NpcState {
   return { relationship: 0, memory: [], history: [], gifts: 0, prices: {} };
 }
 
-export function newGame(name = 'Hero'): GameState {
+export const abilityMod = (score: number) => Math.floor((score - 10) / 2);
+export const mod = (p: Player, a: Ability) => abilityMod(p.abilities?.[a] ?? 10);
+export const proficiency = (level: number) => 2 + Math.floor((level - 1) / 4);
+
+/** 4d6 drop lowest, six times (classic D&D). */
+export function rollAbilities(rng: Rng = Math.random): Abilities {
+  const one = () => { const d = [0, 0, 0, 0].map(() => 1 + Math.floor(rng() * 6)).sort((a, b) => a - b); return d[1] + d[2] + d[3]; };
+  return { str: one(), dex: one(), con: one(), int: one(), wis: one(), cha: one() };
+}
+
+export function newGame(name = 'Hero', abilities: Abilities = DEFAULT_ABILITIES): GameState {
   const start = MAPS.village.start;
+  const ab = { ...DEFAULT_ABILITIES, ...abilities };
+  for (const k of Object.keys(ab) as Ability[]) ab[k] = clamp(Math.round(ab[k]), 3, 18);
+  const maxHp = 40 + 2 * abilityMod(ab.con);
   const player: Player = {
-    name, hp: 40, maxHp: 40, mp: 10, maxMp: 10, atk: 5, def: 2, level: 1, xp: 0, gold: 30,
+    name, hp: maxHp, maxHp, mp: 10, maxMp: 10, atk: 5, def: 2, abilities: ab, level: 1, xp: 0, gold: 30,
     inventory: { ...STARTING_ITEMS }, equipped: { weapon: 'wooden_sword' }, map: 'village', x: start.x, y: start.y,
   };
   return {
-    version: 1, player, quests: {}, questDefs: { [MAIN_QUEST.id]: MAIN_QUEST },
+    version: 2, player, quests: {}, questDefs: { [MAIN_QUEST.id]: MAIN_QUEST },
     npcs: Object.fromEntries(Object.keys(NPCS).map((id) => [id, newNpcState()])),
-    flags: {}, bossesDefeated: [], pickedUp: [], log: [], createdAt: Date.now(),
+    flags: {}, bossesDefeated: [], pickedUp: [], log: [], createdAt: Date.now(), world: {}, inspiration: 0,
   };
+}
+
+/** Upgrades older saves in place-safe fashion. */
+export function migrate(raw: any): GameState {
+  const s = clone(raw);
+  if (!s.version || s.version < 2) {
+    s.version = 2;
+    s.player.abilities ??= { ...DEFAULT_ABILITIES };
+    s.world ??= {};
+    s.inspiration ??= 0;
+  }
+  return s as GameState;
 }
 
 export function totalAtk(p: Player): number {
@@ -64,14 +89,14 @@ export function gainXp(p: Player, xp: number, events: GameEvent[]): void {
   while (p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
     p.level += 1;
-    p.maxHp += 8; p.maxMp += 3; p.atk += 2; p.def += 1;
+    p.maxHp += Math.max(4, 8 + abilityMod(p.abilities?.con ?? 10)); p.maxMp += 3; p.atk += 2; p.def += 1;
     p.hp = p.maxHp; p.mp = p.maxMp;
     events.push({ kind: 'level', text: `Level up! You are now level ${p.level}.` });
   }
 }
 
 export function checkModifier(state: GameState, npcId?: string): number {
-  let mod = Math.floor(state.player.level / 2);
+  let mod = Math.floor(state.player.level / 2) + abilityMod(state.player.abilities?.cha ?? 10);
   const rel = npcId ? state.npcs[npcId]?.relationship ?? 0 : 0;
   if (rel >= 5) mod += 2;
   else if (rel <= -5) mod -= 2;

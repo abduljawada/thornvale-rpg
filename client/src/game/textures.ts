@@ -71,6 +71,7 @@ const ICONS: Record<ItemDef['kind'], string[]> = {
   armor: ['', '...cc......cc', '..cccc....cccc', '.cccccccccccccc', '.cccccccccccccc', '..cc.clcccc.cc', '.....clcccc', '.....cccccc', '.....cccccc', '.....cccccc', '.....dddddd', ''],
   consumable: ['', '......kkkk', '......kkkk', '.......ww', '.......ww', '......wccw', '.....wclccw', '....wcclcccw', '....wccccccw', '....wccccccw', '....wccccccw', '.....wccccw', '......wwww', ''],
   material: ['', '', '', '.....cccccc', '...cccccccccc', '..cclccccccccc', '..cllccccccccc', '..cccccccccccc', '..cccccccccccc', '...cccccccccc', '....dddddddd', ''],
+  tool: ['', '.......kk', '......kclk', '......kcck', '.......kk', '.......dd', '.......dd', '.......dd', '.......dd', '.......dd', '.......dd', '.......dd', ''],
   quest: ['', '......cccc', '....cclccccc', '...cclcccccccc', '...cccccccccccc', '....cccccccc', '.....cccccc', '......cccc', '.......cc', ''],
 };
 
@@ -136,11 +137,63 @@ const TILE_DRAW: Record<string, (ctx: CanvasRenderingContext2D, v: number) => vo
   E: (ctx, v) => { floor(ctx, v); ctx.fillStyle = '#1a1824'; for (let i = 0; i < 4; i++) ctx.fillRect(4 + i * 2, 4 + i * 7, 24 - i * 4, 5); },
 };
 
+type Draw = (ctx: CanvasRenderingContext2D) => void;
+const barrel = (band: string, top: string): Draw => (ctx) => {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(16, 28, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8a5a32'; ctx.fillRect(8, 8, 16, 20); ctx.fillStyle = '#a06c3e'; ctx.fillRect(10, 8, 4, 20);
+  ctx.fillStyle = band; ctx.fillRect(8, 12, 16, 2); ctx.fillRect(8, 22, 16, 2);
+  ctx.fillStyle = top; ctx.beginPath(); ctx.ellipse(16, 8, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+};
+const flame: Draw = (ctx) => { ctx.fillStyle = '#ff7a1a'; ctx.fillRect(12, 4, 8, 10); ctx.fillStyle = '#ffd23f'; ctx.fillRect(14, 7, 4, 6); ctx.fillStyle = '#fff3b0'; ctx.fillRect(15, 10, 2, 2); };
+const broken: Draw = (ctx) => { ctx.fillStyle = '#6b4226'; ctx.fillRect(6, 22, 8, 4); ctx.fillRect(18, 20, 8, 3); ctx.fillRect(12, 26, 10, 3); };
+
+/** Props are drawn per kind:state; unknown states fall back to the kind's first texture. */
+export const PROP_DRAW: Record<string, Draw> = {
+  'wall_torch:lit': (ctx) => { ctx.fillStyle = '#3a3a44'; ctx.fillRect(12, 16, 8, 3); ctx.fillStyle = '#6b4226'; ctx.fillRect(14, 12, 4, 12); flame(ctx); },
+  'wall_torch:out': (ctx) => { ctx.fillStyle = '#3a3a44'; ctx.fillRect(12, 16, 8, 3); ctx.fillStyle = '#4a3020'; ctx.fillRect(14, 12, 4, 12); },
+  'brazier:lit': (ctx) => { ctx.fillStyle = '#4a4a55'; ctx.fillRect(10, 18, 12, 6); ctx.fillRect(12, 24, 2, 6); ctx.fillRect(18, 24, 2, 6); ctx.fillStyle = '#ff7a1a'; ctx.fillRect(10, 10, 12, 8); ctx.fillStyle = '#ffd23f'; ctx.fillRect(13, 12, 6, 5); },
+  'brazier:out': (ctx) => { ctx.fillStyle = '#4a4a55'; ctx.fillRect(10, 18, 12, 6); ctx.fillRect(12, 24, 2, 6); ctx.fillRect(18, 24, 2, 6); ctx.fillStyle = '#2a2a2a'; ctx.fillRect(11, 16, 10, 2); },
+  'brazier:spilled': (ctx) => { ctx.fillStyle = '#4a4a55'; ctx.fillRect(6, 20, 18, 6); ctx.fillStyle = '#2a2a2a'; ctx.fillRect(22, 22, 6, 3); },
+  'campfire:lit': (ctx) => { ctx.fillStyle = '#6b4226'; ctx.fillRect(6, 22, 20, 4); ctx.fillRect(10, 18, 12, 4); ctx.fillStyle = '#ff7a1a'; ctx.fillRect(10, 8, 12, 12); ctx.fillStyle = '#ffd23f'; ctx.fillRect(13, 11, 6, 8); },
+  'campfire:out': (ctx) => { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(6, 22, 20, 4); ctx.fillRect(10, 18, 12, 4); },
+  'oil_barrel:full': barrel('#3a3a44', '#2b2416'),
+  'oil_barrel:broken': broken,
+  'water_barrel:full': barrel('#3a3a44', '#3a7bd5'),
+  'water_barrel:broken': broken,
+  'powder_keg:full': (ctx) => { barrel('#c43030', '#5a3820')(ctx); ctx.fillStyle = '#fff'; ctx.fillRect(14, 16, 4, 4); },
+  'powder_keg:gone': broken,
+  'chandelier:hanging': (ctx) => { ctx.fillStyle = '#777'; ctx.fillRect(15, 0, 2, 10); ctx.fillStyle = '#b08d3c'; ctx.fillRect(6, 10, 20, 3); ctx.fillStyle = '#ffd23f'; for (const x of [6, 15, 24]) ctx.fillRect(x, 6, 2, 4); },
+  'chandelier:fallen': (ctx) => { ctx.fillStyle = '#8a6d2c'; ctx.fillRect(4, 22, 24, 4); ctx.fillRect(8, 18, 3, 6); ctx.fillRect(20, 19, 3, 5); },
+  'cracked_pillar:standing': (ctx) => { ctx.fillStyle = '#6d6880'; ctx.fillRect(8, 2, 16, 28); ctx.fillStyle = '#878199'; ctx.fillRect(10, 2, 4, 28); ctx.fillStyle = '#2a2633'; ctx.fillRect(16, 8, 2, 6); ctx.fillRect(14, 14, 2, 6); ctx.fillRect(17, 20, 2, 5); },
+  'cracked_pillar:collapsed': (ctx) => { ctx.fillStyle = '#6d6880'; ctx.fillRect(6, 24, 8, 5); ctx.fillRect(16, 22, 10, 6); },
+  'crate:whole': (ctx) => { ctx.fillStyle = '#9b6b3f'; ctx.fillRect(6, 8, 20, 20); ctx.strokeStyle = '#6b4226'; ctx.lineWidth = 2; ctx.strokeRect(7, 9, 18, 18); ctx.beginPath(); ctx.moveTo(7, 9); ctx.lineTo(25, 27); ctx.stroke(); },
+  'crate:broken': broken,
+  'bramble:thick': (ctx) => { ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(4 + i * 4, 30); ctx.lineTo(8 + ((i * 7) % 18), 6 + (i % 3) * 4); ctx.stroke(); } },
+  'bramble:cleared': (ctx) => { ctx.fillStyle = '#3a3020'; ctx.fillRect(6, 26, 20, 3); },
+};
+
+const SURFACE_COLOR: Record<string, [string, number]> = {
+  oil: ['#1b160c', 0.75], water: ['#3a7bd5', 0.5], ice: ['#bfe6ff', 0.7], fire: ['#ff7a1a', 0.8], smoke: ['#9a9aa8', 0.55], web: ['#e8e8f0', 0.6], rubble: ['#6d6880', 0.9],
+};
+function surfaceCanvas(kind: string, v: number): HTMLCanvasElement {
+  const [c, ctx] = mk(32, 32);
+  const [col, a] = SURFACE_COLOR[kind];
+  const r = rng(kind.length * 31 + v);
+  ctx.globalAlpha = a; ctx.fillStyle = col;
+  if (kind === 'web') { ctx.strokeStyle = col; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 10); ctx.lineTo(32, 32 - i * 10); ctx.stroke(); ctx.beginPath(); ctx.arc(16, 16, 4 + i * 4, 0, Math.PI * 2); ctx.stroke(); } return c; }
+  if (kind === 'rubble') { for (let i = 0; i < 7; i++) ctx.fillRect(Math.floor(r() * 24), Math.floor(r() * 24), 4 + Math.floor(r() * 6), 4 + Math.floor(r() * 4)); return c; }
+  ctx.beginPath(); ctx.ellipse(16, 16, 14, 12, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(4 + r() * 24, 4 + r() * 24, 5, 0, Math.PI * 2); ctx.fill(); }
+  if (kind === 'fire') { ctx.globalAlpha = 1; ctx.fillStyle = '#ffd23f'; for (let i = 0; i < 5; i++) ctx.fillRect(4 + Math.floor(r() * 12) * 2, 8 + Math.floor(r() * 10) * 2, 3, 5); }
+  if (kind === 'oil') { ctx.globalAlpha = 0.5; ctx.fillStyle = '#6a5a2a'; ctx.fillRect(10, 10, 6, 2); }
+  return c;
+}
+
 export const tileKey = (ch: string, x: number, y: number) => `tile:${ch}:${(x * 7 + y * 13) % 3}`;
 
 export function ensureTextures(scene: Phaser.Scene): void {
   const tm = scene.textures;
-  if (tm.exists('char:player:0')) return;
+  if (tm.exists('prop:crate:whole')) return;
   for (const [ch, draw] of Object.entries(TILE_DRAW)) {
     for (let v = 0; v < 3; v++) { const [c, ctx] = mk(32, 32); draw(ctx, v); tm.addCanvas(`tile:${ch}:${v}`, c); }
   }
@@ -150,6 +203,8 @@ export function ensureTextures(scene: Phaser.Scene): void {
     for (const e of Object.keys(ENEMIES)) tm.addCanvas(`enemy:${e}:${f}`, enemyCanvas(e, f));
   }
   for (const i of Object.keys(ITEMS)) tm.addCanvas(`item:${i}`, itemCanvas(i));
+  for (const [k, draw] of Object.entries(PROP_DRAW)) { const [c, ctx] = mk(32, 32); draw(ctx); tm.addCanvas(`prop:${k}`, c); }
+  for (const k of Object.keys(SURFACE_COLOR)) for (const v of [0, 1]) tm.addCanvas(`surface:${k}:${v}`, surfaceCanvas(k, v));
 }
 
 const urlCache = new Map<string, string>();
