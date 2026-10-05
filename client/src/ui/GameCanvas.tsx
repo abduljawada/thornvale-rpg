@@ -29,7 +29,7 @@ export function GameCanvas() {
       } else if (s.game && prev.game && s.game.player.map !== prev.game.player.map && s.mode !== 'battle') {
         const world = game.scene.getScene('world');
         world.time.delayedCall(150, () => world.scene.restart());
-      } else if (s.game !== prev.game && s.game && prev.game && s.game.createdAt !== prev.game.createdAt) {
+      } else if (s.game && prev.game && (s.loadSeq !== prev.loadSeq || s.game.createdAt !== prev.game.createdAt)) {
         game.scene.getScene('world').scene.restart();
       }
     });

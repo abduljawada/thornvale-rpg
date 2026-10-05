@@ -30,6 +30,7 @@ interface Store {
   init(): Promise<void>;
   newGame(name: string): void;
   load(slot: string): boolean;
+  loadSeq: number;
   save(slot: string): void;
   saves(): { slot: string; label: string }[];
   quitToTitle(): void;
@@ -78,7 +79,8 @@ function buildCtx(g: GameState, npcId: string, message: string, s: Settings): Ta
   };
 }
 
-const cleanReply = (t: string) => t.trim().replace(/^["“”]+|["“”]+$/g, '').trim();
+// Dialogue lines are already attributed in the UI, so double quotes from the model are noise (and often unbalanced).
+const cleanReply = (t: string) => t.replace(/["“”]/g, '').replace(/[ \t]{2,}/g, ' ').trim();
 
 export const useGame = create<Store>((set, get) => {
   const commit = (r: E.Result) => {
@@ -90,7 +92,7 @@ export const useGame = create<Store>((set, get) => {
   const autosave = () => get().game && get().save('auto');
 
   return {
-    game: null, mode: 'title', panel: null, dialogue: null, battle: null, lastBattle: null, toasts: [], victory: false,
+    game: null, loadSeq: 0, mode: 'title', panel: null, dialogue: null, battle: null, lastBattle: null, toasts: [], victory: false,
     settings: loadSettings(),
     ai: { mode: 'offline', model: null },
 
@@ -110,7 +112,7 @@ export const useGame = create<Store>((set, get) => {
       if (!raw) return false;
       try {
         const game = JSON.parse(raw) as GameState;
-        set({ game, mode: 'explore', panel: null, dialogue: null, battle: null, victory: false });
+        set({ game, loadSeq: get().loadSeq + 1, mode: 'explore', panel: null, dialogue: null, battle: null, victory: false });
         get().toast([{ kind: 'info', text: 'Game loaded.' }]);
         return true;
       } catch { return false; }
