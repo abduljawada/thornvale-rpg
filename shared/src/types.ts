@@ -1,0 +1,158 @@
+export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material' | 'quest';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  price: number;
+  desc: string;
+  atk?: number;
+  def?: number;
+  heal?: number;
+  mana?: number;
+  color: string;
+}
+
+export type NpcRole = 'elder' | 'shop' | 'smith' | 'inn' | 'guard' | 'herbalist' | 'bandit';
+
+export interface NpcDef {
+  id: string;
+  name: string;
+  title: string;
+  role: NpcRole;
+  map: string;
+  x: number;
+  y: number;
+  look: { skin: string; hair: string; shirt: string; pants: string };
+  persona: string;
+  goals: string;
+  secret: string;
+  greeting: string;
+  canGive: string[];
+  givesQuests: boolean;
+  shop?: { stock: string[]; maxDiscount: number };
+  restCost?: number;
+  fightAs?: string;
+}
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  hp: number;
+  atk: number;
+  def: number;
+  xp: number;
+  gold: number;
+  loot: { item: string; chance: number }[];
+  color: string;
+  boss?: boolean;
+  persona: string;
+}
+
+export interface DoorDef {
+  x: number;
+  y: number;
+  to: string;
+  tx: number;
+  ty: number;
+  requiresFlag?: string;
+  lockedMsg?: string;
+}
+
+export interface SpawnDef {
+  id: string;
+  enemy: string;
+  x: number;
+  y: number;
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  tiles: string[];
+  doors: DoorDef[];
+  spawns: SpawnDef[];
+  pickups: { id: string; item: string; x: number; y: number }[];
+  start: { x: number; y: number };
+}
+
+export type QuestObjective =
+  | { type: 'collect'; item: string; count: number }
+  | { type: 'kill'; enemy: string; count: number };
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  desc: string;
+  giver: string;
+  objective: QuestObjective;
+  reward: { gold: number; xp: number; item?: string };
+  generated?: boolean;
+  setsFlag?: string;
+}
+
+export interface QuestState {
+  id: string;
+  status: 'active' | 'done';
+  progress: number;
+}
+
+export interface ChatLine {
+  from: 'player' | 'npc' | 'system';
+  text: string;
+}
+
+export interface NpcState {
+  relationship: number;
+  memory: string[];
+  history: ChatLine[];
+  gifts: number;
+  prices: Record<string, number>;
+  defeated?: boolean;
+}
+
+export interface Player {
+  name: string;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  atk: number;
+  def: number;
+  level: number;
+  xp: number;
+  gold: number;
+  inventory: Record<string, number>;
+  equipped: { weapon?: string; armor?: string };
+  map: string;
+  x: number;
+  y: number;
+}
+
+export interface GameState {
+  version: 1;
+  player: Player;
+  quests: Record<string, QuestState>;
+  questDefs: Record<string, QuestDef>;
+  npcs: Record<string, NpcState>;
+  flags: Record<string, boolean>;
+  bossesDefeated: string[];
+  pickedUp: string[];
+  log: string[];
+  createdAt: number;
+}
+
+export type EventKind = 'info' | 'gain' | 'loss' | 'check' | 'quest' | 'warn' | 'level';
+
+export interface GameEvent {
+  kind: EventKind;
+  text: string;
+}
+
+export interface Result {
+  state: GameState;
+  events: GameEvent[];
+  ok: boolean;
+}
