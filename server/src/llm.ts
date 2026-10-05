@@ -42,7 +42,9 @@ export async function* streamChat(messages: Msg[], model = MODEL, maxTokens = 12
 
 async function text(messages: Msg[], model: string, maxTokens: number, json: boolean): Promise<string> {
   if (!client) throw new Error('No OpenAI key configured');
-  const p = { ...params(model, messages, maxTokens), ...(json ? { text: { format: { type: 'json_object' } } } : {}) };
+  // The Responses API requires the word "json" in the input (not just instructions) for json_object mode.
+  const msgs = json ? [...messages, { role: 'user' as const, content: 'Respond with the JSON object only.' }] : messages;
+  const p = { ...params(model, msgs, maxTokens), ...(json ? { text: { format: { type: 'json_object' } } } : {}) };
   const res: any = await withEffortFallback(() => client.responses.create(p as any));
   return (res.output_text ?? '').trim();
 }
