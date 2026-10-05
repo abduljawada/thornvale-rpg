@@ -78,6 +78,8 @@ function buildCtx(g: GameState, npcId: string, message: string, s: Settings): Ta
   };
 }
 
+const cleanReply = (t: string) => t.trim().replace(/^["“”]+|["“”]+$/g, '').trim();
+
 export const useGame = create<Store>((set, get) => {
   const commit = (r: E.Result) => {
     if (r.ok) set({ game: r.state });
@@ -185,13 +187,13 @@ export const useGame = create<Store>((set, get) => {
       try {
         const res = await api.talkStream(ctx, (tok) => {
           reply += tok;
-          upd((cur) => { const lines = cur.lines.slice(); lines[lines.length - 1] = { from: 'npc', text: reply }; return { ...cur, lines }; });
+          upd((cur) => { const lines = cur.lines.slice(); lines[lines.length - 1] = { from: 'npc', text: cleanReply(reply) }; return { ...cur, lines }; });
           if (Math.random() < 0.3) sfx('blip');
         });
         const r = E.applyNpcActions(get().game!, npcId, res.actions, res.roll);
         const ns = r.state.npcs[npcId];
         const sysLines: Line[] = r.events.map((e) => ({ from: 'system', text: e.text, kind: e.kind }));
-        ns.history = [...ns.history, { from: 'player' as const, text: text.trim() }, { from: 'npc' as const, text: reply.trim() }, ...r.events.filter((e) => e.kind !== 'warn').map((e) => ({ from: 'system' as const, text: e.text }))].slice(-14);
+        ns.history = [...ns.history, { from: 'player' as const, text: text.trim() }, { from: 'npc' as const, text: cleanReply(reply) }, ...r.events.filter((e) => e.kind !== 'warn').map((e) => ({ from: 'system' as const, text: e.text }))].slice(-14);
         set({ game: r.state });
         sfxFor(r.events);
         const wasWon = g.flags['game:won'];
@@ -200,7 +202,7 @@ export const useGame = create<Store>((set, get) => {
         if (r.openShop) set({ panel: 'shop' });
         if (r.hostile) setTimeout(() => { set({ dialogue: null }); get().startBattle(r.hostile!, `npc_${npcId}`, npcId); }, 1400);
       } catch (e: any) {
-        upd((cur) => ({ ...cur, streaming: false, lines: [...cur.lines.slice(0, -1), ...(reply ? [{ from: 'npc' as const, text: reply }] : []), { from: 'system', text: e?.message ?? 'Connection error', kind: 'warn' }] }));
+        upd((cur) => ({ ...cur, streaming: false, lines: [...cur.lines.slice(0, -1), ...(reply ? [{ from: 'npc' as const, text: cleanReply(reply) }] : []), { from: 'system', text: e?.message ?? 'Connection error', kind: 'warn' }] }));
       }
     },
 
@@ -245,7 +247,7 @@ export const useGame = create<Store>((set, get) => {
         const res = await api.battleTalk({ enemyId: b.battle.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
         const cur = get().battle!;
         const r = E.applyBattleTalk(get().game!, cur.battle, res.outcome, res.success);
-        const extra: Line[] = [{ from: 'npc', text: res.reply }];
+        const extra: Line[] = [{ from: 'npc', text: cleanReply(res.reply) }];
         if (res.dc < 99) extra.push({ from: 'system', text: `Speech check: ${res.roll} vs DC ${res.dc} — ${res.success ? 'success' : 'failure'}`, kind: 'check' });
         finishTurn(get().game!, { ...cur, log: [...cur.log, ...extra] }, r);
       } catch (e: any) {
