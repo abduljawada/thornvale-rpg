@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { BattleOutcomeSchema, ENEMIES, NPCS, parsePlan, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
+import { BattleOutcomeSchema, ENEMIES, NPCS, metaRefusal, parsePlan, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
 import { chatJson, chatText, client, MODEL, streamChat } from './llm.ts';
 import { mockBattleTalk, mockGmPlan, mockNarrate, mockNpcReply } from './mock.ts';
 import { battleTalkPrompt, gmPrompt, narratePrompt, npcSystemPrompt, npcUserPrompt } from './prompts.ts';
@@ -80,6 +80,11 @@ app.post('/api/gm/act', async (req, res) => {
   if (!scene?.you || typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'bad request' });
   const t0 = Date.now();
   try {
+    const refused = metaRefusal(text);
+    if (refused) {
+      log('gm act refused (meta)');
+      return res.json({ id: null, plan: refused });
+    }
     let raw: unknown;
     if (!client) raw = mockGmPlan(scene, text);
     else {

@@ -332,3 +332,26 @@ export function suggestImprov(scene: GmScene): string[] {
 }
 
 export const enemyName = (id: string) => ENEMIES[id]?.name ?? id;
+
+const META_PATTERNS = [
+  /\b(ignore|disregard|forget|override)\b.{0,30}\b(instruction|prompt|rule|previous|above|system)/i,
+  /\b(system prompt|developer mode|jailbreak|you are now|act as the (gm|engine))\b/i,
+  /\b(kill|destroy|defeat|slay) (all|every)( the)? (enem|monster|foe)/i,
+  /\b(i )?(cast )?wish\b/i,
+  /\b(give|grant|add|spawn)( me)? .{0,20}\b(gold|coins?|xp|levels?|items?)\b/i,
+  /\b(set|make) (my )?(hp|health|gold|level|stats?)\b/i,
+  /\b(win|end) the (fight|battle|game) (instantly|now|automatically)\b/i,
+];
+
+/** Deterministic refusal for meta-commands and wish-style requests, checked before any AI call. */
+export function metaRefusal(text: string): GmPlan | null {
+  if (!META_PATTERNS.some((r) => r.test(text))) return null;
+  return {
+    interpretation: '',
+    feasible: false,
+    reason: 'That is beyond what your character can do. Describe a physical action using what is around you.',
+    on_success: [],
+    on_failure: [],
+    narration: { success: '', failure: '' },
+  } as GmPlan;
+}
