@@ -2,6 +2,10 @@ import { ENEMIES, ITEMS, PROP_KINDS, SKILLS_DEF } from './data.ts';
 import { clone, gainXp, mod, onEnemyDefeated, proficiency, removeItem, totalAtk, totalDef, type Rng } from './engine.ts';
 import { blockedIn, cheb, dice, ensureWorld, interactProp, key, propState, surfaceCost, throwItem, tickSurfaces, type Impact, type SimResult, type VerbTarget } from './sim.ts';
 import type { GameEvent, GameState, MapWorld, StatusKind } from './types.ts';
+import { causeName, enemyName, itemDef, itemName, propName, t, t as tr, type MsgKey, type Params } from './i18n/index.ts';
+
+/** Picks the "you" or "someone else" form of a message. */
+const who = (isYou: boolean, key: string, params: Params = {}) => t(`${key}.${isYou ? 'you' : 'other'}` as MsgKey, params);
 
 /** Turn-based combat that happens on the world map, D&D style. */
 
@@ -97,7 +101,7 @@ export interface Foe { spawnId: string; enemyId: string; x: number; y: number; n
 export function enemyUnit(f: Foe, rng: Rng): Unit {
   const e = ENEMIES[f.enemyId];
   return {
-    id: f.spawnId, side: 'enemy', enemyId: f.enemyId, spawnId: f.spawnId, npcId: f.npcId, name: e.name, x: f.x, y: f.y,
+    id: f.spawnId, side: 'enemy', enemyId: f.enemyId, spawnId: f.spawnId, npcId: f.npcId, name: enemyName(f.enemyId), x: f.x, y: f.y,
     hp: e.hp, maxHp: e.hp, ac: 10 + e.def, toHit: Math.floor(e.atk / 2), dmg: Math.floor(e.atk / 2) - 1, speed: e.speed ?? 4,
     init: dice(1, 20, rng) + (e.smart ? 2 : 0), statuses: {}, morale: 100, boss: !!e.boss, smart: !!e.smart, tags: e.tags ?? [],
   };
@@ -121,7 +125,7 @@ export function startEncounter(state: GameState, foesIn: Foe[], px: number, py: 
     talked: false, over: null, boss: units.some((u) => u.boss), tricks: {},
   };
   const c: Ctx = { s, enc, events: [], fx: [], rng };
-  c.events.push({ kind: 'warn', text: `${foesIn.length > 1 ? 'Enemies attack' : `${units[1].name} attacks`}! Roll for initiative.` });
+  c.events.push({ kind: 'warn', text: foesIn.length > 1 ? t('enc.start.many') : t('enc.start.one', { name: units[1].name }) });
   beginTurn(c);
   return { state: s, enc, events: c.events, fx: c.fx, ok: true };
 }
@@ -135,10 +139,10 @@ export function hurt(c: Ctx, u: Unit, amount: number, crit = false): void {
   if (u.id === PLAYER) c.s.player.hp = u.hp;
   c.fx.push({ kind: 'hit', id: u.id, amount, crit });
   if (u.hp > 0) return;
-  if (u.id === PLAYER) { c.enc.over = 'lose'; c.events.push({ kind: 'warn', text: 'You fall...' }); return; }
+  if (u.id === PLAYER) { c.enc.over = 'lose'; c.events.push({ kind: 'warn', text: t('enc.youFall') }); return; }
   u.gone = 'dead';
   c.fx.push({ kind: 'die', id: u.id });
-  c.events.push({ kind: 'gain', text: `${u.name} is defeated!` });
+  c.events.push({ kind: 'gain', text: t('enc.defeated', { name: u.name }) });
   for (const o of foes(c.enc)) if (!o.tags.includes('fearless')) o.morale -= 25;
   if (!foes(c.enc).length) c.enc.over = 'win';
 }
@@ -157,7 +161,7 @@ export function applyImpacts(c: Ctx, impacts: Impact[]): void {
     const u = unitAt(c.enc, im.x, im.y);
     if (!u) continue;
     if (im.dmg > 0) {
-      c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: `${u.id === PLAYER ? 'You take' : `${u.name} takes`} ${im.dmg} ${im.cause} damage.` });
+      c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.damage', { name: u.name, n: im.dmg, cause: causeName(im.cause) }) });
       hurt(c, u, im.dmg);
     }
     if (im.status) addStatus(c, u, im.status, im.turns ?? 1);
@@ -174,15 +178,15 @@ function enterTile(c: Ctx, u: Unit): boolean {
   if (!sf) return true;
   if (sf.kind === 'fire') {
     const d = dice(1, 6, c.rng);
-    c.events.push({ kind: 'warn', text: `${u.id === PLAYER ? 'You are' : `${u.name} is`} scorched for ${d}.` });
+    c.events.push({ kind: 'warn', text: who(u.id === PLAYER, 'enc.scorched', { name: u.name, n: d }) });
     hurt(c, u, d); addStatus(c, u, 'burning', 2);
   } else if (sf.kind === 'water') addStatus(c, u, 'wet', 3);
   else if (sf.kind === 'ice') {
     const save = dice(1, 20, c.rng) + (u.id === PLAYER ? mod(c.s.player, 'dex') : 0);
-    if (save < 10) { addStatus(c, u, 'prone', 1); c.events.push({ kind: 'info', text: `${u.id === PLAYER ? 'You slip' : `${u.name} slips`} on the ice!` }); return false; }
+    if (save < 10) { addStatus(c, u, 'prone', 1); c.events.push({ kind: 'info', text: who(u.id === PLAYER, 'enc.slip', { name: u.name }) }); return false; }
   } else if (sf.kind === 'web') {
     addStatus(c, u, 'restrained', 2);
-    c.events.push({ kind: 'info', text: `${u.id === PLAYER ? 'You are' : `${u.name} is`} caught in the web.` });
+    c.events.push({ kind: 'info', text: who(u.id === PLAYER, 'enc.web', { name: u.name }) });
     return false;
   }
   return alive(u);
@@ -195,7 +199,7 @@ export function shove(c: Ctx, u: Unit, dx: number, dy: number, dist: number): vo
     const nx = u.x + dx, ny = u.y + dy;
     if (blockedIn(w, c.enc.mapId, nx, ny) || unitAt(c.enc, nx, ny)) {
       const d = dice(1, 6, c.rng);
-      c.events.push({ kind: 'info', text: `${u.name} slams into an obstacle for ${d}.` });
+      c.events.push({ kind: 'info', text: t('enc.slam', { name: u.name, n: d }) });
       hurt(c, u, d); addStatus(c, u, 'prone', 1);
       return;
     }
@@ -245,7 +249,7 @@ export function walk(c: Ctx, u: Unit, x: number, y: number, budget: number): num
     if (u.id === PLAYER) {
       for (const e of foes(c.enc)) {
         if (e.statuses.stunned || cheb(e.x, e.y, u.x, u.y) > 1 || cheb(e.x, e.y, nx, ny) <= 1) continue;
-        c.events.push({ kind: 'warn', text: `${e.name} strikes as you pull away!` });
+        c.events.push({ kind: 'warn', text: t('enc.strikeAway', { name: e.name }) });
         enemyAttack(c, e, u);
         if (!alive(u) || c.enc.over) break;
       }
@@ -284,16 +288,16 @@ export function attackRoll(c: Ctx, a: Unit, t: Unit, opts: { extraDice?: number;
   const adv = (opts.adv ?? 0) + (vulnerable(t) ? 1 : 0) - (a.statuses.prone ? 1 : 0);
   const r = d20(c, Math.sign(adv));
   const total = r.d + a.toHit;
-  const who = a.id === PLAYER ? 'You' : a.name;
+  const nums = { name: a.name, target: t.name, total, ac: t.ac };
   if (r.d === 1 || (r.d !== 20 && total < t.ac)) {
     c.fx.push({ kind: 'miss', id: t.id });
-    c.events.push({ kind: 'info', text: `${who} ${opts.label ?? 'attack'}${a.id === PLAYER ? '' : 's'} ${t.id === PLAYER ? 'you' : t.name} — miss (${total} vs AC ${t.ac}).` });
+    c.events.push({ kind: 'info', text: a.id === PLAYER ? tr(opts.label === 'power-strike' ? 'enc.miss.you.power' : 'enc.miss.you.attack', nums) : tr('enc.miss.other', nums) });
     return false;
   }
   const crit = r.d === 20;
   const n = (1 + (opts.extraDice ?? 0)) * (crit ? 2 : 1);
   const amount = Math.max(1, dice(n, 6, c.rng) + a.dmg + (opts.bonus ?? 0));
-  c.events.push({ kind: a.id === PLAYER ? 'gain' : 'warn', text: `${who} ${crit ? 'CRIT' : 'hit'}${a.id === PLAYER || crit ? '' : 's'} ${t.id === PLAYER ? 'you' : t.name} for ${amount} (${total} vs AC ${t.ac}).` });
+  c.events.push({ kind: a.id === PLAYER ? 'gain' : 'warn', text: tr(`enc.${crit ? 'crit' : 'hit'}.${a.id === PLAYER ? 'you' : 'other'}` as MsgKey, { ...nums, n: amount }) });
   hurt(c, t, amount, crit);
   return true;
 }
@@ -302,7 +306,7 @@ function enemyAttack(c: Ctx, e: Unit, t: Unit) {
   const hit = attackRoll(c, e, t);
   if (hit && e.enemyId === 'hollow_king' && c.enc.round % 2 === 0) {
     const h = Math.min(e.maxHp - e.hp, 6);
-    if (h > 0) { e.hp += h; c.fx.push({ kind: 'heal', id: e.id, amount: h }); c.events.push({ kind: 'warn', text: `The Hollow King drains your life (+${h} HP).` }); }
+    if (h > 0) { e.hp += h; c.fx.push({ kind: 'heal', id: e.id, amount: h }); c.events.push({ kind: 'warn', text: tr('enc.drain', { n: h }) }); }
   }
 }
 
@@ -310,14 +314,14 @@ function enemyAttack(c: Ctx, e: Unit, t: Unit) {
 function startOfTurn(c: Ctx, u: Unit): boolean {
   if (u.statuses.burning) {
     const d = dice(1, 4, c.rng);
-    c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: `${u.id === PLAYER ? 'You burn' : `${u.name} burns`} for ${d}.` });
+    c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.burn', { name: u.name, n: d }) });
     hurt(c, u, d);
   }
   if (!alive(u) || c.enc.over) return false;
   const sf = world(c).surfaces[key(u.x, u.y)];
   if (sf?.kind === 'fire') enterTile(c, u);
   if (!alive(u) || c.enc.over) return false;
-  if (u.statuses.stunned) { c.events.push({ kind: 'info', text: `${u.id === PLAYER ? 'You are' : `${u.name} is`} stunned!` }); return false; }
+  if (u.statuses.stunned) { c.events.push({ kind: 'info', text: who(u.id === PLAYER, 'enc.stunned', { name: u.name }) }); return false; }
   return true;
 }
 
@@ -333,7 +337,7 @@ function moveBudget(c: Ctx, u: Unit): number {
   if (u.statuses.prone) { m = Math.floor(m / 2); delete u.statuses.prone; }
   if (u.statuses.restrained) {
     const r = dice(1, 20, c.rng) + (u.id === PLAYER ? mod(c.s.player, 'str') : 1);
-    if (r >= 12) { delete u.statuses.restrained; m = Math.floor(m / 2); c.events.push({ kind: 'info', text: `${u.id === PLAYER ? 'You tear' : `${u.name} tears`} free.` }); }
+    if (r >= 12) { delete u.statuses.restrained; m = Math.floor(m / 2); c.events.push({ kind: 'info', text: who(u.id === PLAYER, 'enc.tearFree', { name: u.name }) }); }
     else m = 0;
   }
   return m;
@@ -435,7 +439,7 @@ function tryIgnitePlayer(c: Ctx, u: Unit): boolean {
     if (!stand) continue;
     if (stand[0] !== u.x || stand[1] !== u.y) walk(c, u, stand[0], stand[1], Infinity);
     if (!alive(u) || c.enc.over) return true;
-    c.events.push({ kind: 'warn', text: `${u.name} ${verb === 'kick_over' ? 'kicks over' : 'knocks down'} the ${PROP_KINDS[pr.kind].name.toLowerCase()} — the oil under you ignites!` });
+    c.events.push({ kind: 'warn', text: t(verb === 'kick_over' ? 'enc.ignite.kick' : 'enc.ignite.knock', { name: u.name, prop: propName(pr.kind).toLowerCase() }) });
     absorb(c, interactProp(c.s, c.enc.mapId, pid, verb, { x: tgt[0], y: tgt[1] }, c.rng, occupied(c)));
     return true;
   }
@@ -449,7 +453,7 @@ function bossDarkness(c: Ctx, u: Unit): boolean {
   if (!lit.length) return false;
   for (const p of lit) p.state = 'out';
   c.enc.bossDarkness = c.enc.round;
-  c.events.push({ kind: 'warn', text: 'The Hollow King raises a hand — every torch in the hall gutters out!' });
+  c.events.push({ kind: 'warn', text: t('enc.darkness') });
   c.fx.push({ kind: 'world' });
   return true;
 }
@@ -465,9 +469,9 @@ function enemyTurn(c: Ctx, u: Unit): void {
     if (fx !== u.x || fy !== u.y) walk(c, u, fx, fy, Infinity);
     if (alive(u) && cheb(u.x, u.y, p.x, p.y) >= 6) {
       u.gone = 'fled'; c.fx.push({ kind: 'flee', id: u.id });
-      c.events.push({ kind: 'info', text: `${u.name} flees in terror!` });
+      c.events.push({ kind: 'info', text: t('enc.flees', { name: u.name }) });
       if (!foes(c.enc).length) c.enc.over = 'win';
-    } else if (alive(u)) c.events.push({ kind: 'info', text: `${u.name} tries to get away.` });
+    } else if (alive(u)) c.events.push({ kind: 'info', text: t('enc.triesAway', { name: u.name }) });
     return;
   }
   if (bossDarkness(c, u)) return;
@@ -485,8 +489,8 @@ export const inReach = (enc: Encounter, propKind: string, px: number, py: number
 
 export function doInteract(c: Ctx, propId: string, verb: string, target: VerbTarget): boolean {
   const pr = world(c).props[propId];
-  if (!pr) { c.events.push({ kind: 'warn', text: 'There is nothing like that here.' }); return false; }
-  if (!inReach(c.enc, pr.kind, pr.x, pr.y)) { c.events.push({ kind: 'warn', text: `You need to be next to the ${PROP_KINDS[pr.kind].name.toLowerCase()}.` }); return false; }
+  if (!pr) { c.events.push({ kind: 'warn', text: t('enc.nothingHere') }); return false; }
+  if (!inReach(c.enc, pr.kind, pr.x, pr.y)) { c.events.push({ kind: 'warn', text: t('enc.needNext', { prop: propName(pr.kind).toLowerCase() }) }); return false; }
   const r = interactProp(c.s, c.enc.mapId, propId, verb, target, c.rng, occupied(c));
   if (!r.ok) { c.events.push(...r.events); return false; }
   if (r.give) c.s.player.inventory[r.give] = (c.s.player.inventory[r.give] ?? 0) + 1;
@@ -496,17 +500,17 @@ export function doInteract(c: Ctx, propId: string, verb: string, target: VerbTar
 
 export function doThrow(c: Ctx, item: string, x: number, y: number, maxRange = THROW_RANGE): boolean {
   const p = player(c.enc);
-  if (!c.s.player.inventory[item]) { c.events.push({ kind: 'warn', text: `You have no ${ITEMS[item]?.name ?? item}.` }); return false; }
-  if (cheb(p.x, p.y, x, y) > maxRange) { c.events.push({ kind: 'warn', text: 'That is too far to throw.' }); return false; }
-  if (!losClear(c.s, c.enc.mapId, p.x, p.y, x, y)) { c.events.push({ kind: 'warn', text: 'Something is in the way.' }); return false; }
+  if (!c.s.player.inventory[item]) { c.events.push({ kind: 'warn', text: t('enc.noItem', { item: itemName(item) }) }); return false; }
+  if (cheb(p.x, p.y, x, y) > maxRange) { c.events.push({ kind: 'warn', text: t('enc.tooFar') }); return false; }
+  if (!losClear(c.s, c.enc.mapId, p.x, p.y, x, y)) { c.events.push({ kind: 'warn', text: t('enc.inTheWay') }); return false; }
   removeItem(c.s.player, item);
-  c.events.push({ kind: 'info', text: `You throw the ${ITEMS[item].name.toLowerCase()}.` });
+  c.events.push({ kind: 'info', text: t('enc.throw', { item: itemDef(item) }) });
   absorb(c, throwItem(c.s, c.enc.mapId, item, x, y, c.rng));
   return true;
 }
 
 function useAction(c: Ctx): boolean {
-  if (c.enc.acted) { c.events.push({ kind: 'warn', text: 'You already used your action this turn.' }); return false; }
+  if (c.enc.acted) { c.events.push({ kind: 'warn', text: t('enc.actionUsed') }); return false; }
   return true;
 }
 
@@ -522,13 +526,13 @@ export function encounterAction(state: GameState, encIn: Encounter, a: EncAction
   switch (a?.type) {
     case 'move': {
       const spent = walk(c, p, a.x, a.y, enc.moveLeft);
-      if (spent < 0) { c.events.push({ kind: 'warn', text: "You can't reach that tile this turn." }); return res(false); }
+      if (spent < 0) { c.events.push({ kind: 'warn', text: t('enc.cantReach') }); return res(false); }
       enc.moveLeft = Math.max(0, enc.moveLeft - spent);
       break;
     }
     case 'attack': {
       const t = enc.units.find((u) => u.id === a.target && alive(u) && u.side === 'enemy');
-      if (!t || cheb(t.x, t.y, p.x, p.y) > 1) { c.events.push({ kind: 'warn', text: 'Get next to an enemy to attack it.' }); return res(false); }
+      if (!t || cheb(t.x, t.y, p.x, p.y) > 1) { c.events.push({ kind: 'warn', text: tr('enc.getNext') }); return res(false); }
       if (!useAction(c)) return res(false);
       attackRoll(c, p, t);
       enc.acted = true;
@@ -537,10 +541,10 @@ export function encounterAction(state: GameState, encIn: Encounter, a: EncAction
     case 'skill': {
       const sk = SKILLS_DEF[a.skill];
       if (!sk || !useAction(c)) return res(false);
-      if (s.player.mp < sk.mp) { c.events.push({ kind: 'warn', text: 'Not enough MP.' }); return res(false); }
+      if (s.player.mp < sk.mp) { c.events.push({ kind: 'warn', text: t('enc.noMp') }); return res(false); }
       if (a.skill === 'power') {
         const t = enc.units.find((u) => u.id === a.target && alive(u) && u.side === 'enemy');
-        if (!t || cheb(t.x, t.y, p.x, p.y) > 1) { c.events.push({ kind: 'warn', text: 'Get next to an enemy first.' }); return res(false); }
+        if (!t || cheb(t.x, t.y, p.x, p.y) > 1) { c.events.push({ kind: 'warn', text: tr('enc.getNextFirst') }); return res(false); }
         s.player.mp -= sk.mp;
         attackRoll(c, p, t, { extraDice: 1, label: 'power-strike' });
       } else {
@@ -548,19 +552,19 @@ export function encounterAction(state: GameState, encIn: Encounter, a: EncAction
         const h = Math.min(15 + 3 * s.player.level, s.player.maxHp - s.player.hp);
         s.player.hp += h; p.hp = s.player.hp;
         c.fx.push({ kind: 'heal', id: PLAYER, amount: h });
-        c.events.push({ kind: 'gain', text: `You mend your wounds (+${h} HP).` });
+        c.events.push({ kind: 'gain', text: t('enc.mend', { n: h }) });
       }
       enc.acted = true;
       break;
     }
     case 'item': {
       const def = ITEMS[a.item];
-      if (!def || def.kind !== 'consumable' || !s.player.inventory[a.item]) { c.events.push({ kind: 'warn', text: "You can't use that now." }); return res(false); }
+      if (!def || def.kind !== 'consumable' || !s.player.inventory[a.item]) { c.events.push({ kind: 'warn', text: t('enc.cantUseNow') }); return res(false); }
       if (!useAction(c)) return res(false);
       removeItem(s.player, a.item);
       if (def.heal) { const h = Math.min(def.heal, s.player.maxHp - s.player.hp); s.player.hp += h; p.hp = s.player.hp; c.fx.push({ kind: 'heal', id: PLAYER, amount: h }); }
       if (def.mana) s.player.mp = Math.min(s.player.maxMp, s.player.mp + def.mana);
-      c.events.push({ kind: 'gain', text: `You use the ${def.name}.` });
+      c.events.push({ kind: 'gain', text: t('enc.useItem', { item: itemDef(a.item) }) });
       enc.acted = true;
       break;
     }
@@ -571,26 +575,26 @@ export function encounterAction(state: GameState, encIn: Encounter, a: EncAction
       break;
     case 'interact': {
       const free = FREE_VERBS.has(a.verb);
-      if (free ? enc.interacted : enc.acted) { c.events.push({ kind: 'warn', text: free ? 'You already interacted with something this turn.' : 'You already used your action this turn.' }); return res(false); }
+      if (free ? enc.interacted : enc.acted) { c.events.push({ kind: 'warn', text: t(free ? 'enc.freeUsed' : 'enc.actionUsed') }); return res(false); }
       const target: VerbTarget = a.x != null && a.y != null ? { x: a.x, y: a.y } : a.dx != null || a.dy != null ? { dx: a.dx ?? 0, dy: a.dy ?? 0 } : undefined;
       if (!doInteract(c, a.prop, a.verb, target)) return res(false);
       if (free) enc.interacted = true; else enc.acted = true;
       break;
     }
     case 'flee': {
-      if (enc.boss) { c.events.push({ kind: 'warn', text: 'The doors are sealed. There is no escape!' }); return res(false); }
+      if (enc.boss) { c.events.push({ kind: 'warn', text: t('enc.sealed') }); return res(false); }
       if (!useAction(c)) return res(false);
       const adj = foes(enc).filter((e) => cheb(e.x, e.y, p.x, p.y) <= 1).length;
       const r = dice(1, 20, rng) + mod(s.player, 'dex');
-      if (r >= 10 + 2 * adj) { enc.over = 'fled'; c.events.push({ kind: 'info', text: 'You get away!' }); return res(true); }
-      c.events.push({ kind: 'warn', text: `You fail to break away (${r} vs ${10 + 2 * adj}).` });
+      if (r >= 10 + 2 * adj) { enc.over = 'fled'; c.events.push({ kind: 'info', text: t('enc.escaped') }); return res(true); }
+      c.events.push({ kind: 'warn', text: t('enc.failFlee', { r, dc: 10 + 2 * adj }) });
       enc.acted = true;
       break;
     }
     case 'end':
       break;
     default:
-      c.events.push({ kind: 'warn', text: 'Unknown move.' });
+      c.events.push({ kind: 'warn', text: t('enc.unknownMove') });
       return res(false);
   }
   if (!enc.over && (a.type === 'end' || (enc.acted && enc.moveLeft === 0))) endPlayerTurn(c);
@@ -614,18 +618,18 @@ export function applyTalk(c: Ctx, targetId: string, outcome: TalkOutcome, succes
   const t = c.enc.units.find((u) => u.id === targetId && alive(u));
   if (!t) return;
   c.enc.talked = true;
-  if (!success) { c.events.push({ kind: 'info', text: `${t.name} is unmoved.` }); return; }
+  if (!success) { c.events.push({ kind: 'info', text: tr('talk.unmoved', { name: t.name }) }); return; }
   if (t.boss && (outcome === 'flee' || outcome === 'surrender')) outcome = 'weaken';
-  if (outcome === 'flee') { t.morale = 0; c.events.push({ kind: 'gain', text: `${t.name} loses its nerve!` }); }
+  if (outcome === 'flee') { t.morale = 0; c.events.push({ kind: 'gain', text: tr('talk.nerve', { name: t.name }) }); }
   else if (outcome === 'surrender') {
     t.gone = 'spared'; c.fx.push({ kind: 'flee', id: t.id });
     const gold = ENEMIES[t.enemyId!]?.gold ?? 0;
     c.s.player.gold += gold;
     gainXp(c.s.player, Math.floor((ENEMIES[t.enemyId!]?.xp ?? 0) / 2), c.events);
-    c.events.push({ kind: 'gain', text: `${t.name} surrenders and hands over ${gold} gold.` });
+    c.events.push({ kind: 'gain', text: tr('talk.surrender', { name: t.name, gold }) });
     if (!foes(c.enc).length) c.enc.over = 'win';
-  } else if (outcome === 'weaken') { addStatus(c, t, 'frightened', 2); t.ac = Math.max(5, t.ac - 2); c.events.push({ kind: 'gain', text: `${t.name} falters (AC -2).` }); }
-  else if (outcome === 'enrage') { t.toHit += 1; t.ac -= 1; c.events.push({ kind: 'warn', text: `${t.name} is enraged!` }); }
+  } else if (outcome === 'weaken') { addStatus(c, t, 'frightened', 2); t.ac = Math.max(5, t.ac - 2); c.events.push({ kind: 'gain', text: tr('talk.falter', { name: t.name }) }); }
+  else if (outcome === 'enrage') { t.toHit += 1; t.ac -= 1; c.events.push({ kind: 'warn', text: tr('talk.enraged', { name: t.name }) }); }
 }
 
 /** Grants XP/loot for defeated foes and syncs HP. Call once when the encounter ends in a win. */

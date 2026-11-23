@@ -1,10 +1,22 @@
 import { useEffect, useState } from 'react';
+import { t } from '@rpg/shared';
 import { useGame } from '../store.ts';
 import { Dialogue } from './Dialogue.tsx';
 import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
 import { GameCanvas } from './GameCanvas.tsx';
 import { Hud, Toasts } from './Hud.tsx';
 import { Panels } from './Panels.tsx';
+
+/** EN / ع switch, shown on the title screen (the Settings menu has the same choice). */
+function LangToggle() {
+  const { settings, setSettings } = useGame();
+  return (
+    <div className="lang-toggle" role="group" aria-label={t('ui.language')}>
+      <button className={settings.lang === 'en' ? 'on' : ''} lang="en" onClick={() => setSettings({ lang: 'en' })}>English</button>
+      <button className={settings.lang === 'ar' ? 'on' : ''} lang="ar" onClick={() => setSettings({ lang: 'ar' })}>العربية</button>
+    </div>
+  );
+}
 
 function Title() {
   const { newGame, load, saves, ai } = useGame();
@@ -13,18 +25,19 @@ function Title() {
   return (
     <div className="title">
       <div className="title-card">
-        <h1>Thornvale</h1>
-        <p className="tag">A 2D RPG where every villager is alive.</p>
+        <LangToggle />
+        <h1>{t('ui.title')}</h1>
+        <p className="tag">{t('ui.tagline')}</p>
         <form onSubmit={(e) => { e.preventDefault(); newGame(name); }}>
-          <input autoFocus placeholder="Your hero's name" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
-          <button className="primary" type="submit">New Game</button>
+          <input autoFocus placeholder={t('ui.heroName')} value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
+          <button className="primary" type="submit">{t('ui.newGame')}</button>
         </form>
         {list.length > 0 && (
           <div className="saves">
-            {list.map((s) => <button key={s.slot} onClick={() => load(s.slot)}>{s.slot === 'auto' ? 'Continue' : `Slot ${s.slot}`} <small>{s.label}</small></button>)}
+            {list.map((s) => <button key={s.slot} onClick={() => load(s.slot)}>{s.slot === 'auto' ? t('ui.continue') : t('ui.slot', { slot: s.slot })} <small>{s.label}</small></button>)}
           </div>
         )}
-        <p className={`ai-badge ${ai.mode}`}>{ai.mode === 'openai' ? `AI: OpenAI ${ai.model}` : ai.mode === 'mock' ? 'AI: offline mock (set OPENAI_API_KEY for real AI)' : 'Server offline'}</p>
+        <p className={`ai-badge ${ai.mode}`}>{ai.mode === 'openai' ? t('ui.aiOpenai', { model: ai.model ?? '' }) : ai.mode === 'mock' ? t('ui.aiMock') : t('ui.serverOffline')}</p>
       </div>
     </div>
   );
@@ -35,10 +48,10 @@ function Victory() {
   return (
     <div className="modal-bg">
       <div className="panel victory">
-        <h2>Thornvale is saved!</h2>
-        <p>The Hollow King is gone and the cold wind has stopped. The villagers will tell stories of {game?.player.name} for generations.</p>
-        <p>Level {game?.player.level} · {game?.player.gold} gold · {Object.values(game?.quests ?? {}).filter((q) => q.status === 'done').length} quests completed</p>
-        <button className="primary" onClick={dismissVictory}>Keep exploring</button>
+        <h2>{t('ui.victory.title')}</h2>
+        <p>{t('ui.victory.text', { name: game?.player.name })}</p>
+        <p>{t('ui.victory.stats', { level: game?.player.level, gold: game?.player.gold, quests: Object.values(game?.quests ?? {}).filter((q) => q.status === 'done').length })}</p>
+        <button className="primary" onClick={dismissVictory}>{t('ui.victory.keep')}</button>
       </div>
     </div>
   );

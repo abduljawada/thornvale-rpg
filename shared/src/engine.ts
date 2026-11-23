@@ -1,6 +1,7 @@
 import type { NewQuest, NpcAction, Roll } from './actions.ts';
 import { COLLECTIBLES, DEFAULT_ABILITIES, ENEMIES, HUNTABLE, ITEMS, MAIN_QUEST, MAPS, MAX_GENERATED_ACTIVE, NPCS, STARTING_ITEMS } from './data.ts';
 import type { Abilities, Ability, GameEvent, GameState, NpcState, Player, QuestDef, Result } from './types.ts';
+import { enemyName, itemName, lockedMsg, mapName, npcName, questTitle, signed, t, talkSkillName } from './i18n/index.ts';
 
 export type Rng = () => number;
 
@@ -33,7 +34,7 @@ export function rollAbilities(rng: Rng = Math.random): Abilities {
   return { str: one(), dex: one(), con: one(), int: one(), wis: one(), cha: one() };
 }
 
-export function newGame(name = 'Hero', abilities: Abilities = DEFAULT_ABILITIES): GameState {
+export function newGame(name = t('hero.default'), abilities: Abilities = DEFAULT_ABILITIES): GameState {
   const start = MAPS.village.start;
   const ab = { ...DEFAULT_ABILITIES, ...abilities };
   for (const k of Object.keys(ab) as Ability[]) ab[k] = clamp(Math.round(ab[k]), 3, 18);
@@ -85,13 +86,13 @@ export function removeItem(p: Player, item: string, count = 1): boolean {
 
 export function gainXp(p: Player, xp: number, events: GameEvent[]): void {
   p.xp += xp;
-  events.push({ kind: 'gain', text: `+${xp} XP` });
+  events.push({ kind: 'gain', text: t('xp.gain', { n: xp }) });
   while (p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
     p.level += 1;
     p.maxHp += Math.max(4, 8 + abilityMod(p.abilities?.con ?? 10)); p.maxMp += 3; p.atk += 2; p.def += 1;
     p.hp = p.maxHp; p.mp = p.maxMp;
-    events.push({ kind: 'level', text: `Level up! You are now level ${p.level}.` });
+    events.push({ kind: 'level', text: t('level.up', { level: p.level }) });
   }
 }
 
@@ -128,8 +129,8 @@ export function sellPrice(item: string): number {
 export function questObjectiveText(q: QuestDef): string {
   const o = q.objective;
   return o.type === 'collect'
-    ? `Bring ${o.count} ${ITEMS[o.item]?.name ?? o.item} to ${NPCS[q.giver]?.name ?? q.giver}`
-    : `Defeat ${o.count} ${ENEMIES[o.enemy]?.name ?? o.enemy}`;
+    ? t('quest.objective.collect', { count: o.count, item: itemName(o.item), npc: npcName(q.giver) })
+    : t('quest.objective.kill', { count: o.count, enemy: enemyName(o.enemy) });
 }
 
 export function questReady(state: GameState, questId: string): boolean {
@@ -146,13 +147,13 @@ export function availableQuestsFor(state: GameState, npcId: string): QuestDef[] 
 
 export function validateNewQuest(state: GameState, npcId: string, nq: NewQuest): { quest?: QuestDef; error?: string } {
   const npc = NPCS[npcId];
-  if (!npc?.givesQuests) return { error: `${npc?.name ?? npcId} does not give quests.` };
+  if (!npc?.givesQuests) return { error: t('quest.err.noQuests', { npc: npcName(npcId) }) };
   const active = Object.values(state.quests).filter((q) => q.status === 'active' && state.questDefs[q.id]?.generated);
-  if (active.length >= MAX_GENERATED_ACTIVE) return { error: 'You already have too many side quests.' };
-  if (active.some((q) => state.questDefs[q.id]?.giver === npcId)) return { error: `${npc.name} already gave you a task.` };
+  if (active.length >= MAX_GENERATED_ACTIVE) return { error: t('quest.err.tooMany') };
+  if (active.some((q) => state.questDefs[q.id]?.giver === npcId)) return { error: t('quest.err.alreadyGave', { npc: npcName(npcId) }) };
   const o = nq.objective;
-  if (o.type === 'collect' && !COLLECTIBLES.includes(o.item)) return { error: `Unknown quest item ${o.item}.` };
-  if (o.type === 'kill' && !HUNTABLE.includes(o.enemy)) return { error: `Unknown quest target ${o.enemy}.` };
+  if (o.type === 'collect' && !COLLECTIBLES.includes(o.item)) return { error: t('quest.err.unknownItem', { item: o.item }) };
+  if (o.type === 'kill' && !HUNTABLE.includes(o.enemy)) return { error: t('quest.err.unknownTarget', { enemy: o.enemy }) };
   const count = clamp(Math.round(o.count), 1, 5);
   const lvl = state.player.level;
   const quest: QuestDef = {
@@ -174,25 +175,25 @@ function startQuest(s: GameState, q: QuestDef, events: GameEvent[]): void {
   s.questDefs[q.id] = q;
   s.quests[q.id] = { id: q.id, status: 'active', progress: 0 };
   if (q.setsFlag) s.flags[q.setsFlag] = true;
-  events.push({ kind: 'quest', text: `New quest: ${q.title}. ${questObjectiveText(q)}.` });
+  events.push({ kind: 'quest', text: t('quest.new', { title: questTitle(q), objective: questObjectiveText(q) }) });
 }
 
 function completeQuest(s: GameState, npcId: string, questId: string, events: GameEvent[]): void {
   const q = s.questDefs[questId];
-  if (!q || s.quests[questId]?.status !== 'active') return void events.push({ kind: 'warn', text: 'That quest is not active.' });
-  if (q.giver !== npcId) return void events.push({ kind: 'warn', text: `Only ${NPCS[q.giver]?.name} can accept that quest.` });
-  if (!questReady(s, questId)) return void events.push({ kind: 'warn', text: `Quest not finished yet: ${questObjectiveText(q)}.` });
+  if (!q || s.quests[questId]?.status !== 'active') return void events.push({ kind: 'warn', text: t('quest.notActive') });
+  if (q.giver !== npcId) return void events.push({ kind: 'warn', text: t('quest.onlyGiver', { npc: npcName(q.giver) }) });
+  if (!questReady(s, questId)) return void events.push({ kind: 'warn', text: t('quest.notFinished', { objective: questObjectiveText(q) }) });
   if (q.objective.type === 'collect') {
     removeItem(s.player, q.objective.item, q.objective.count);
-    events.push({ kind: 'loss', text: `-${q.objective.count} ${ITEMS[q.objective.item].name}` });
+    events.push({ kind: 'loss', text: t('item.lose', { n: q.objective.count, item: itemName(q.objective.item) }) });
   }
   s.quests[questId].status = 'done';
-  events.push({ kind: 'quest', text: `Quest complete: ${q.title}!` });
+  events.push({ kind: 'quest', text: t('quest.complete', { title: questTitle(q) }) });
   s.player.gold += q.reward.gold;
-  events.push({ kind: 'gain', text: `+${q.reward.gold} gold` });
+  events.push({ kind: 'gain', text: t('gold.gain', { n: q.reward.gold }) });
   if (q.reward.item) {
     addItem(s.player, q.reward.item);
-    events.push({ kind: 'gain', text: `+1 ${ITEMS[q.reward.item].name}` });
+    events.push({ kind: 'gain', text: t('item.gain', { n: 1, item: itemName(q.reward.item) }) });
   }
   gainXp(s.player, q.reward.xp, events);
   if (questId === MAIN_QUEST.id) s.flags['game:won'] = true;
@@ -222,7 +223,7 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
         const dc = clamp(a.dc, 5, 25);
         const success = roll.total >= dc;
         res.checks.push({ skill: a.skill, dc, total: roll.total, success });
-        events.push({ kind: 'check', text: `${a.skill[0].toUpperCase()}${a.skill.slice(1)} check: ${roll.d20}${roll.mod >= 0 ? '+' : ''}${roll.mod} = ${roll.total} vs DC ${dc} — ${success ? 'success' : 'failure'}` });
+        events.push({ kind: 'check', text: t('check.npc', { skill: talkSkillName(a.skill), d20: roll.d20, mod: signed(roll.mod), total: roll.total, dc, result: t(success ? 'check.success' : 'check.failure') }) });
         break;
       }
       case 'relationship':
@@ -233,12 +234,12 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
         break;
       case 'give_item': {
         const count = clamp(a.count, 1, 2);
-        if (!npc.canGive.includes(a.item) || !ITEMS[a.item]) { events.push({ kind: 'warn', text: `${npc.name} can't give that.` }); break; }
-        if (a.item === 'elder_amulet') { events.push({ kind: 'warn', text: 'The amulet is a reward for the main quest.' }); break; }
-        if (ns.gifts >= 3) { events.push({ kind: 'warn', text: `${npc.name} has nothing more to give.` }); break; }
+        if (!npc.canGive.includes(a.item) || !ITEMS[a.item]) { events.push({ kind: 'warn', text: t('npc.cantGive', { npc: npcName(npcId) }) }); break; }
+        if (a.item === 'elder_amulet') { events.push({ kind: 'warn', text: t('npc.amuletReserved') }); break; }
+        if (ns.gifts >= 3) { events.push({ kind: 'warn', text: t('npc.noMoreGifts', { npc: npcName(npcId) }) }); break; }
         ns.gifts += 1;
         addItem(s.player, a.item, count);
-        events.push({ kind: 'gain', text: `+${count} ${ITEMS[a.item].name}` });
+        events.push({ kind: 'gain', text: t('item.gain', { n: count, item: itemName(a.item) }) });
         break;
       }
       case 'set_price': {
@@ -246,7 +247,7 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
         const base = ITEMS[a.item].price;
         const price = clamp(a.price, minPrice(npcId, a.item), Math.ceil(base * 1.5));
         ns.prices[a.item] = price;
-        events.push({ kind: 'info', text: `${npc.name} now offers ${ITEMS[a.item].name} for ${price}g (was ${base}g).` });
+        events.push({ kind: 'info', text: t('npc.newPrice', { npc: npcName(npcId), item: itemName(a.item), price, base }) });
         break;
       }
       case 'start_quest': {
@@ -275,7 +276,7 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
   if (relDelta !== 0) {
     const d = clamp(relDelta, -2, 2);
     ns.relationship = clamp(ns.relationship + d, -10, 10);
-    events.push({ kind: d > 0 ? 'gain' : 'loss', text: `${npc.name} ${d > 0 ? 'likes you more' : 'likes you less'} (${ns.relationship > 0 ? '+' : ''}${ns.relationship})` });
+    events.push({ kind: d > 0 ? 'gain' : 'loss', text: t(d > 0 ? 'rel.up' : 'rel.down', { npc: npcName(npcId), rel: ns.relationship > 0 ? `+${ns.relationship}` : ns.relationship }) });
   }
   return res;
 }
@@ -283,55 +284,55 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
 export function buyItem(state: GameState, npcId: string, item: string): Result {
   const s = clone(state);
   const npc = NPCS[npcId];
-  if (!npc?.shop?.stock.includes(item)) return { state, events: [{ kind: 'warn', text: 'Not for sale.' }], ok: false };
-  if ((s.npcs[npcId]?.relationship ?? 0) <= -6) return { state, events: [{ kind: 'warn', text: `${npc.name} refuses to trade with you.` }], ok: false };
+  if (!npc?.shop?.stock.includes(item)) return { state, events: [{ kind: 'warn', text: t('shop.notForSale') }], ok: false };
+  if ((s.npcs[npcId]?.relationship ?? 0) <= -6) return { state, events: [{ kind: 'warn', text: t('shop.refuses', { npc: npcName(npcId) }) }], ok: false };
   const price = shopPrice(s, npcId, item);
-  if (s.player.gold < price) return { state, events: [{ kind: 'warn', text: 'Not enough gold.' }], ok: false };
+  if (s.player.gold < price) return { state, events: [{ kind: 'warn', text: t('shop.noGold') }], ok: false };
   s.player.gold -= price;
   addItem(s.player, item);
-  return { state: s, events: [{ kind: 'gain', text: `Bought ${ITEMS[item].name} for ${price}g` }], ok: true };
+  return { state: s, events: [{ kind: 'gain', text: t('shop.bought', { item: itemName(item), price }) }], ok: true };
 }
 
 export function sellItem(state: GameState, npcId: string, item: string): Result {
   const s = clone(state);
   const def = ITEMS[item];
-  if (!NPCS[npcId]?.shop || !def || def.kind === 'quest' || def.price === 0) return { state, events: [{ kind: 'warn', text: "Can't sell that." }], ok: false };
-  if (!removeItem(s.player, item)) return { state, events: [{ kind: 'warn', text: "You don't have that." }], ok: false };
+  if (!NPCS[npcId]?.shop || !def || def.kind === 'quest' || def.price === 0) return { state, events: [{ kind: 'warn', text: t('shop.cantSell') }], ok: false };
+  if (!removeItem(s.player, item)) return { state, events: [{ kind: 'warn', text: t('inv.dontHave') }], ok: false };
   const price = sellPrice(item);
   s.player.gold += price;
-  return { state: s, events: [{ kind: 'gain', text: `Sold ${def.name} for ${price}g` }], ok: true };
+  return { state: s, events: [{ kind: 'gain', text: t('shop.sold', { item: itemName(item), price }) }], ok: true };
 }
 
 export function useItem(state: GameState, item: string): Result {
   const s = clone(state);
   const def = ITEMS[item];
-  if (!def || def.kind !== 'consumable') return { state, events: [{ kind: 'warn', text: "Can't use that." }], ok: false };
-  if (!removeItem(s.player, item)) return { state, events: [{ kind: 'warn', text: "You don't have that." }], ok: false };
+  if (!def || def.kind !== 'consumable') return { state, events: [{ kind: 'warn', text: t('inv.cantUse') }], ok: false };
+  if (!removeItem(s.player, item)) return { state, events: [{ kind: 'warn', text: t('inv.dontHave') }], ok: false };
   const p = s.player;
   const events: GameEvent[] = [];
-  if (def.heal) { const h = Math.min(def.heal, p.maxHp - p.hp); p.hp += h; events.push({ kind: 'gain', text: `${def.name}: +${h} HP` }); }
-  if (def.mana) { const m = Math.min(def.mana, p.maxMp - p.mp); p.mp += m; events.push({ kind: 'gain', text: `${def.name}: +${m} MP` }); }
+  if (def.heal) { const h = Math.min(def.heal, p.maxHp - p.hp); p.hp += h; events.push({ kind: 'gain', text: t('inv.healHp', { item: itemName(item), n: h }) }); }
+  if (def.mana) { const m = Math.min(def.mana, p.maxMp - p.mp); p.mp += m; events.push({ kind: 'gain', text: t('inv.healMp', { item: itemName(item), n: m }) }); }
   return { state: s, events, ok: true };
 }
 
 export function equipItem(state: GameState, item: string): Result {
   const s = clone(state);
   const def = ITEMS[item];
-  if (!def || !(s.player.inventory[item] > 0) || (def.kind !== 'weapon' && def.kind !== 'armor')) return { state, events: [{ kind: 'warn', text: "Can't equip that." }], ok: false };
+  if (!def || !(s.player.inventory[item] > 0) || (def.kind !== 'weapon' && def.kind !== 'armor')) return { state, events: [{ kind: 'warn', text: t('inv.cantEquip') }], ok: false };
   if (def.kind === 'weapon') s.player.equipped.weapon = item;
   else s.player.equipped.armor = item;
-  return { state: s, events: [{ kind: 'info', text: `Equipped ${def.name}.` }], ok: true };
+  return { state: s, events: [{ kind: 'info', text: t('inv.equipped', { item: itemName(item) }) }], ok: true };
 }
 
 export function rest(state: GameState, npcId: string): Result {
   const s = clone(state);
   const cost = NPCS[npcId]?.restCost;
-  if (cost === undefined) return { state, events: [{ kind: 'warn', text: 'No beds here.' }], ok: false };
-  if (s.player.gold < cost) return { state, events: [{ kind: 'warn', text: `A room costs ${cost}g.` }], ok: false };
+  if (cost === undefined) return { state, events: [{ kind: 'warn', text: t('inn.noBeds') }], ok: false };
+  if (s.player.gold < cost) return { state, events: [{ kind: 'warn', text: t('inn.cost', { cost }) }], ok: false };
   s.player.gold -= cost;
   s.player.hp = s.player.maxHp;
   s.player.mp = s.player.maxMp;
-  return { state: s, events: [{ kind: 'gain', text: `You rest at the inn (-${cost}g). HP and MP restored.` }], ok: true };
+  return { state: s, events: [{ kind: 'gain', text: t('inn.rested', { cost }) }], ok: true };
 }
 
 export function pickup(state: GameState, pickupId: string): Result {
@@ -340,19 +341,19 @@ export function pickup(state: GameState, pickupId: string): Result {
   if (!pk || s.pickedUp.includes(pickupId)) return { state, events: [], ok: false };
   s.pickedUp.push(pickupId);
   addItem(s.player, pk.item);
-  return { state: s, events: [{ kind: 'gain', text: `Found ${ITEMS[pk.item].name}!` }], ok: true };
+  return { state: s, events: [{ kind: 'gain', text: t('pickup.found', { item: itemName(pk.item) }) }], ok: true };
 }
 
 export function travel(state: GameState, x: number, y: number): Result & { to?: string } {
   const door = MAPS[state.player.map]?.doors.find((d) => d.x === x && d.y === y);
   if (!door) return { state, events: [], ok: false };
-  if (door.requiresFlag && !state.flags[door.requiresFlag]) return { state, events: [{ kind: 'warn', text: door.lockedMsg ?? 'The way is blocked.' }], ok: false };
+  if (door.requiresFlag && !state.flags[door.requiresFlag]) return { state, events: [{ kind: 'warn', text: door.lockedMsg ? lockedMsg(door.lockedMsg) : t('travel.blocked') }], ok: false };
   const s = clone(state);
   s.player.map = door.to;
   s.player.x = door.tx;
   s.player.y = door.ty;
   if (door.to === 'village') s.pickedUp = s.pickedUp.filter((id) => !id.startsWith('f_'));
-  return { state: s, events: [{ kind: 'info', text: `You enter ${MAPS[door.to].name}.` }], ok: true, to: door.to };
+  return { state: s, events: [{ kind: 'info', text: t('travel.enter', { map: mapName(door.to) }) }], ok: true, to: door.to };
 }
 
 export function onEnemyDefeated(state: GameState, enemyId: string, rng: Rng = Math.random, npcId?: string): Result {
@@ -361,9 +362,9 @@ export function onEnemyDefeated(state: GameState, enemyId: string, rng: Rng = Ma
   const events: GameEvent[] = [];
   if (!e) return { state, events, ok: false };
   s.player.gold += e.gold;
-  events.push({ kind: 'gain', text: `+${e.gold} gold` });
+  events.push({ kind: 'gain', text: t('gold.gain', { n: e.gold }) });
   for (const l of e.loot) {
-    if (rng() < l.chance) { addItem(s.player, l.item); events.push({ kind: 'gain', text: `+1 ${ITEMS[l.item].name}` }); }
+    if (rng() < l.chance) { addItem(s.player, l.item); events.push({ kind: 'gain', text: t('item.gain', { n: 1, item: itemName(l.item) }) }); }
   }
   gainXp(s.player, e.xp, events);
   if (e.boss) s.bossesDefeated.push(enemyId);
@@ -372,7 +373,7 @@ export function onEnemyDefeated(state: GameState, enemyId: string, rng: Rng = Ma
     const q = s.questDefs[qs.id];
     if (qs.status === 'active' && q?.objective.type === 'kill' && q.objective.enemy === enemyId && qs.progress < q.objective.count) {
       qs.progress += 1;
-      events.push({ kind: 'quest', text: `${q.title}: ${qs.progress}/${q.objective.count}` });
+      events.push({ kind: 'quest', text: t('quest.progress', { title: questTitle(q), p: qs.progress, n: q.objective.count }) });
     }
   }
   return { state: s, events, ok: true };
@@ -386,5 +387,5 @@ export function onPlayerDefeated(state: GameState): Result {
   s.player.mp = s.player.maxMp;
   s.player.map = 'village';
   s.player.x = 24; s.player.y = 12;
-  return { state: s, events: [{ kind: 'loss', text: `You wake up at the inn. Odo patched you up, and ${lost} gold is missing...` }], ok: true };
+  return { state: s, events: [{ kind: 'loss', text: t('defeat.wake', { lost }) }], ok: true };
 }

@@ -1,6 +1,7 @@
 import { ITEMS, MAPS, PROP_KINDS, VERB_TARGET, type PropStateDef } from './data.ts';
 import { isBlocked, type Rng } from './engine.ts';
 import type { Element, GameEvent, GameState, MapWorld, PropInstance, StatusKind, SurfaceKind } from './types.ts';
+import { getLang, propName, t, verbName } from './i18n/index.ts';
 
 /** Deterministic world physics: props, surfaces and how elements interact. No AI in here. */
 
@@ -70,7 +71,7 @@ function ignite(w: MapWorld, mapId: string, x: number, y: number, rng: Rng, out:
   if (terrainWater(mapId, x, y) && w.surfaces[k]?.kind !== 'ice') return;
   if (!open(w, mapId, x, y)) return;
   const sf = w.surfaces[k];
-  if (sf?.kind === 'water') { setSurface(w, x, y, 'smoke', 2); out.events.push({ kind: 'info', text: 'The water hisses into steam.' }); return; }
+  if (sf?.kind === 'water') { setSurface(w, x, y, 'smoke', 2); out.events.push({ kind: 'info', text: t('sim.steam') }); return; }
   if (sf?.kind === 'ice') { setSurface(w, x, y, 'water', 20); return; }
   const fuel = sf?.kind === 'oil' || sf?.kind === 'web' ? sf.kind : null;
   setSurface(w, x, y, 'fire', fuel === 'oil' ? 3 : fuel === 'web' ? 2 : 1);
@@ -88,15 +89,15 @@ function burnProp(w: MapWorld, mapId: string, id: string, rng: Rng, out: SimResu
   const p = w.props[id];
   const tags = propState(p).tags;
   if (!tags.includes('flammable')) return;
-  const name = PROP_KINDS[p.kind].name;
+  const name = propName(p.kind);
   if (p.kind === 'oil_barrel') {
     p.state = 'broken';
-    out.events.push({ kind: 'warn', text: `The ${name.toLowerCase()} bursts into a fireball!` });
+    out.events.push({ kind: 'warn', text: t('sim.fireball', { prop: name.toLowerCase() }) });
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (open(w, mapId, p.x + dx, p.y + dy) && !terrainWater(mapId, p.x + dx, p.y + dy)) setSurface(w, p.x + dx, p.y + dy, 'oil', PERMANENT);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) ignite(w, mapId, p.x + dx, p.y + dy, rng, out, seen);
   } else if (p.kind === 'powder_keg') {
     p.state = 'gone';
-    out.events.push({ kind: 'warn', text: 'BOOM! The powder keg explodes!' });
+    out.events.push({ kind: 'warn', text: t('sim.boom') });
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const x = p.x + dx, y = p.y + dy;
       if (!open(w, mapId, x, y)) continue;
@@ -108,7 +109,7 @@ function burnProp(w: MapWorld, mapId: string, id: string, rng: Rng, out: SimResu
     }
   } else {
     p.state = p.kind === 'bramble' ? 'cleared' : 'broken';
-    out.events.push({ kind: 'info', text: `The ${name.toLowerCase()} catches fire.` });
+    out.events.push({ kind: 'info', text: t('sim.catchFire', { prop: name.toLowerCase() }) });
     setSurface(w, p.x, p.y, 'fire', 2);
     out.impacts.push({ x: p.x, y: p.y, dmg: dice(1, 6, rng), status: 'burning', turns: 2, cause: 'fire' });
   }
@@ -124,7 +125,7 @@ function spill(w: MapWorld, mapId: string, kind: 'oil' | 'water', cx: number, cy
   for (const [x, y] of tiles) {
     const cur = w.surfaces[key(x, y)];
     if (kind === 'water') {
-      if (cur?.kind === 'fire') { setSurface(w, x, y, 'smoke', 2); out.events.push({ kind: 'info', text: 'Water douses the flames.' }); }
+      if (cur?.kind === 'fire') { setSurface(w, x, y, 'smoke', 2); out.events.push({ kind: 'info', text: t('sim.douse') }); }
       else if (cur?.kind !== 'ice') setSurface(w, x, y, 'water', 20);
       out.impacts.push({ x, y, dmg: 0, status: 'wet', turns: 3, cause: 'water' });
     } else {
@@ -152,7 +153,7 @@ function freeze(w: MapWorld, mapId: string, x: number, y: number, out: SimResult
       if (!seen.has(k) && isWater(cx + dx, cy + dy)) { seen.add(k); q.push([cx + dx, cy + dy]); }
     }
   }
-  out.events.push({ kind: 'info', text: 'The water freezes solid.' });
+  out.events.push({ kind: 'info', text: t('sim.freeze') });
 }
 
 export function applyElement(s: GameState, mapId: string, el: Element, x: number, y: number, rng: Rng, out: SimResult = simResult(), radius = 0): SimResult {
@@ -181,65 +182,64 @@ export function interactProp(s: GameState, mapId: string, propId: string, verb: 
   const fail = (error: string): SimResult => ({ ...out, ok: false, error, events: [{ kind: 'warn', text: error }] });
   const w = ensureWorld(s, mapId);
   const p = w.props[propId];
-  if (!p) return fail('There is nothing like that here.');
-  const kind = PROP_KINDS[p.kind];
+  if (!p) return fail(t('enc.nothingHere'));
   const st = propState(p);
-  if (!st.verbs.includes(verb)) return fail(`You can't ${verb.replace('_', ' ')} the ${kind.name.toLowerCase()} right now.`);
-  const name = kind.name.toLowerCase();
+  const name = propName(p.kind).toLowerCase();
+  if (!st.verbs.includes(verb)) return fail(t('sim.cant', { verb: getLang() === 'en' ? verb.replace('_', ' ') : verbName(verb), prop: name }));
   let tx = p.x, ty = p.y, dx = 0, dy = 0;
   if (VERB_TARGET[verb] === 'tile') {
-    if (!target || !('x' in target)) return fail('Pick a tile next to it.');
-    if (cheb(p.x, p.y, target.x, target.y) !== 1 || blockedIn(w, mapId, target.x, target.y)) return fail('It can only land on an open tile right next to it.');
+    if (!target || !('x' in target)) return fail(t('sim.pickTile'));
+    if (cheb(p.x, p.y, target.x, target.y) !== 1 || blockedIn(w, mapId, target.x, target.y)) return fail(t('sim.landOpen'));
     tx = target.x; ty = target.y;
   } else if (VERB_TARGET[verb] === 'dir') {
-    if (!target || !('dx' in target)) return fail('Pick a direction.');
+    if (!target || !('dx' in target)) return fail(t('sim.pickDir'));
     dx = Math.sign(target.dx); dy = Math.sign(target.dy);
-    if (!dx && !dy) return fail('Pick a direction.');
+    if (!dx && !dy) return fail(t('sim.pickDir'));
   }
   const wasLit = st.tags.includes('fire_source');
   switch (`${p.kind}:${verb}`) {
     case 'wall_torch:take': case 'brazier:take': case 'campfire:take':
       if (p.kind === 'wall_torch') p.state = 'out';
       out.give = 'torch';
-      out.events.push({ kind: 'gain', text: p.kind === 'wall_torch' ? 'You pull the torch from its bracket.' : `You pull a burning brand from the ${name}.` });
+      out.events.push({ kind: 'gain', text: p.kind === 'wall_torch' ? t('sim.takeTorch') : t('sim.takeBrand', { prop: name }) });
       break;
     case 'wall_torch:extinguish': case 'brazier:extinguish': case 'campfire:extinguish':
       p.state = 'out';
-      out.events.push({ kind: 'info', text: `You put out the ${name}.` });
+      out.events.push({ kind: 'info', text: t('sim.putOut', { prop: name }) });
       break;
     case 'wall_torch:knock_down':
       p.state = 'out';
-      out.events.push({ kind: 'info', text: 'The torch tumbles to the floor.' });
+      out.events.push({ kind: 'info', text: t('sim.torchFalls') });
       applyElement(s, mapId, 'fire', tx, ty, rng, out);
       break;
     case 'brazier:kick_over':
       p.state = 'spilled';
-      out.events.push({ kind: 'info', text: wasLit ? 'Burning coals spill across the floor!' : 'The cold brazier clangs over.' });
+      out.events.push({ kind: 'info', text: t(wasLit ? 'sim.coals' : 'sim.coldBrazier') });
       if (wasLit) applyElement(s, mapId, 'fire', tx, ty, rng, out);
       break;
     case 'oil_barrel:kick_over': case 'water_barrel:kick_over':
     case 'oil_barrel:smash': case 'water_barrel:smash': {
       p.state = 'broken';
       const liquid = p.kind === 'oil_barrel' ? 'oil' : 'water';
-      out.events.push({ kind: 'info', text: `The barrel splits and ${liquid} gushes out.` });
+      out.events.push({ kind: 'info', text: t(liquid === 'oil' ? 'sim.barrelOil' : 'sim.barrelWater') });
       applyElement(s, mapId, liquid, tx, ty, rng, out, 1);
       break;
     }
     case 'crate:smash':
       p.state = 'broken';
-      out.events.push({ kind: 'info', text: 'The crate splinters.' });
+      out.events.push({ kind: 'info', text: t('sim.crate') });
       break;
     case 'crate:push': case 'powder_keg:push': {
       const nx = p.x + dx, ny = p.y + dy;
-      if (blockedIn(w, mapId, nx, ny) || occupied(nx, ny)) return fail(`The ${name} won't budge that way.`);
+      if (blockedIn(w, mapId, nx, ny) || occupied(nx, ny)) return fail(t('sim.wontBudge', { prop: name }));
       p.x = nx; p.y = ny;
-      out.events.push({ kind: 'info', text: `You shove the ${name}.` });
+      out.events.push({ kind: 'info', text: t('sim.shove', { prop: name }) });
       if (w.surfaces[key(nx, ny)]?.kind === 'fire') burnProp(w, mapId, propId, rng, out, new Set());
       break;
     }
     case 'cracked_pillar:push': {
       p.state = 'collapsed';
-      out.events.push({ kind: 'warn', text: 'The pillar groans and topples with a crash!' });
+      out.events.push({ kind: 'warn', text: t('sim.pillar') });
       for (let i = 1; i <= 2; i++) {
         const x = p.x + dx * i, y = p.y + dy * i;
         if (!open(w, mapId, x, y)) break;
@@ -251,17 +251,17 @@ export function interactProp(s: GameState, mapId: string, propId: string, verb: 
     }
     case 'chandelier:cut_rope':
       p.state = 'fallen';
-      out.events.push({ kind: 'warn', text: 'The rope snaps and the chandelier crashes down!' });
+      out.events.push({ kind: 'warn', text: t('sim.chandelier') });
       out.impacts.push({ x: p.x, y: p.y, dmg: dice(3, 6, rng), status: 'prone', turns: 1, cause: 'chandelier' });
       for (const [ox, oy] of N4) out.impacts.push({ x: p.x + ox, y: p.y + oy, dmg: dice(1, 6, rng), cause: 'debris' });
       applyElement(s, mapId, 'fire', p.x, p.y, rng, out);
       break;
     case 'bramble:cut':
       p.state = 'cleared';
-      out.events.push({ kind: 'info', text: 'You hack through the brambles.' });
+      out.events.push({ kind: 'info', text: t('sim.bramble') });
       break;
     default:
-      return fail('Nothing happens.');
+      return fail(t('sim.nothing'));
   }
   return out;
 }
