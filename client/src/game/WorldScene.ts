@@ -385,6 +385,9 @@ export class WorldScene extends Phaser.Scene {
     this.animateSurfaces(time);
     if ((this.markerT += delta) > 500) { this.markerT = 0; this.updateMarkers(); }
     if (st.mode === 'encounter') { this.prompt.setVisible(false); this.encUpdate(time); return; }
+    // The player was moved to another map (defeat respawn, door) and this scene is about to restart:
+    // running explore logic now would write this map's sprite tile into the new map's position.
+    if (st.game && st.game.player.map !== this.mapId) { this.prompt.setVisible(false); return; }
     const active = st.mode === 'explore' && !st.panel && !st.improv && !st.propMenu;
     if (!active) { this.prompt.setVisible(false); return; }
 
