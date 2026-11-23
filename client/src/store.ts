@@ -1,28 +1,37 @@
 import { create } from 'zustand';
 import * as E from '@rpg/shared';
-import type { Battle, BattleMove, EventKind, GameEvent, GameState, TalkContext } from '@rpg/shared';
+import type { CheckedPlan, CheckResult, EncAction, EncResult, Encounter, EventKind, Foe, Fx, GameEvent, GameState, TalkContext, TalkOutcome } from '@rpg/shared';
 import * as api from './api.ts';
 import { bus } from './game/bus.ts';
 import { setSoundEnabled, sfx } from './sfx.ts';
 
 export type Panel = null | 'inventory' | 'quests' | 'character' | 'menu' | 'shop' | 'help';
-export type Mode = 'title' | 'explore' | 'dialogue' | 'battle';
+export type Mode = 'title' | 'explore' | 'dialogue' | 'encounter';
 export interface Line { from: 'player' | 'npc' | 'system'; text: string; kind?: EventKind }
 export interface Toast { id: number; kind: EventKind; text: string }
-export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean }
+export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; confirmImprov: boolean }
 export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[] }
-export interface BattleUi { battle: Battle; log: Line[]; intro: string; busy: boolean; rewards: GameEvent[] }
+export interface EncUi { enc: Encounter; log: Line[]; busy: boolean; rewards: GameEvent[]; intro: string }
+export type Tool = null | { kind: 'throw'; item: string } | { kind: 'target'; prop: string; verb: string };
+export interface ImprovUi {
+  phase: 'input' | 'thinking' | 'plan' | 'rolling' | 'rolled' | 'done';
+  text: string; id: string | null; plan: CheckedPlan | null; error?: string;
+  dice?: number[]; check?: CheckResult | null; rerolled?: boolean; narration?: string; suggestions: string[];
+}
+export interface EncEnd { outcome: string; units: { id: string; gone?: string; x: number; y: number; npcId?: string }[] }
 
 const SAVE_PREFIX = 'thornvale-save-';
-const loadSettings = (): Settings => ({ tone: 'classic', rating: 'family', sound: true, ...JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}') });
+const loadSettings = (): Settings => ({ tone: 'classic', rating: 'family', sound: true, confirmImprov: true, ...JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}') });
 
 interface Store {
   game: GameState | null;
   mode: Mode;
   panel: Panel;
   dialogue: DialogueUi | null;
-  battle: BattleUi | null;
-  lastBattle: { spawnId: string; outcome: string } | null;
+  enc: EncUi | null;
+  tool: Tool;
+  propMenu: string | null;
+  improv: ImprovUi | null;
   toasts: Toast[];
   settings: Settings;
   ai: { mode: 'openai' | 'mock' | 'offline'; model: string | null };
@@ -48,10 +57,19 @@ interface Store {
   use(item: string): void;
   equip(item: string): void;
   rest(): void;
-  startBattle(enemyId: string, spawnId: string, npcId?: string): void;
-  battleMove(move: BattleMove): void;
-  battleTalk(text: string): Promise<void>;
-  endBattle(): void;
+  setTool(t: Tool): void;
+  openPropMenu(id: string | null): void;
+  interact(prop: string, verb: string, target?: { x: number; y: number } | { dx: number; dy: number }): boolean;
+  startEncounter(foes: Foe[], px: number, py: number, surprise?: boolean): void;
+  encAct(a: EncAction): boolean;
+  encTalk(targetId: string, text: string): Promise<void>;
+  endEncounter(): void;
+  openImprov(text?: string): void;
+  closeImprov(): void;
+  improvAsk(text: string): Promise<void>;
+  improvConfirm(): Promise<void>;
+  improvReroll(): Promise<void>;
+  improvApply(): void;
   dismissVictory(): void;
 }
 
@@ -61,6 +79,16 @@ const sfxFor = (events: GameEvent[]) => {
   else if (events.some((e) => e.kind === 'quest')) sfx('quest');
   else if (events.some((e) => e.kind === 'gain')) sfx('coin');
 };
+const toLine = (e: GameEvent): Line => ({ from: 'system', text: e.text, kind: e.kind });
+
+/** Roughly how long the scene needs to animate a list of effects. */
+export const fxDuration = (fx: Fx[]) => Math.min(4000, fx.reduce((t, f) => t + (f.kind === 'move' ? 110 * f.path.length : f.kind === 'world' ? 0 : 220), 0));
+
+/** Chance that d20 + mod meets the DC, with nat 1 / nat 20 rules. */
+export function odds(mod: number, dc: number, adv: boolean) {
+  const p = Math.max(0.05, Math.min(0.95, (21 - (dc - mod)) / 20));
+  return adv ? 1 - (1 - p) ** 2 : p;
+}
 
 function buildCtx(g: GameState, npcId: string, message: string, s: Settings): TalkContext {
   const ns = g.npcs[npcId];
@@ -89,10 +117,51 @@ export const useGame = create<Store>((set, get) => {
     sfxFor(r.events);
     return r.ok;
   };
-  const autosave = () => get().game && get().save('auto');
+  const autosave = () => get().game && get().mode !== 'encounter' && get().save('auto');
+  const playFx = (fx: Fx[]) => {
+    bus.emit('enc-fx', fx);
+    if (fx.some((f) => f.kind === 'hit' && f.id === E.PLAYER)) setTimeout(() => sfx('hurt'), 200);
+    else if (fx.some((f) => f.kind === 'hit')) sfx('hit');
+  };
+  const defeated = (g: GameState) => {
+    const r = E.onPlayerDefeated(g);
+    get().toast(r.events);
+    setTimeout(() => sfx('lose'), 300);
+    return r.state;
+  };
+
+  /** Applies an encounter step: state, log, animations, and rewards if it just ended in a win. */
+  function afterEnc(r: EncResult, extra: Line[] = []) {
+    const cur = get().enc;
+    if (!cur) return;
+    let game = r.state;
+    const log = [...cur.log, ...extra, ...r.events.map(toLine)].slice(-60);
+    let rewards = cur.rewards;
+    if (r.enc.over === 'win' && !cur.enc.over) {
+      const f = E.finishEncounter(game, r.enc);
+      game = f.state;
+      rewards = f.events;
+      setTimeout(() => sfx(f.events.some((e) => e.kind === 'level') ? 'level' : 'win'), 400);
+      if (r.enc.units.some((u) => u.boss && u.gone === 'dead')) {
+        api.narrate('boss_defeated', `${game.player.name} destroys the Hollow King in the crypt. Elder Maren awaits news.`, get().settings.tone).then((text) => {
+          const c = get().enc;
+          if (text && c) set({ enc: { ...c, intro: text } });
+        });
+      }
+    } else if (r.enc.over === 'lose' && !cur.enc.over) setTimeout(() => sfx('lose'), 400);
+    const dur = fxDuration(r.fx);
+    set({ game, enc: { ...cur, enc: r.enc, log, busy: dur > 0, rewards }, tool: null, propMenu: null });
+    playFx(r.fx);
+    if (dur) setTimeout(() => { const c = get().enc; if (c) set({ enc: { ...c, busy: false } }); }, dur);
+  }
+
+  const encReady = () => {
+    const e = get().enc;
+    return !!e && !e.busy && !e.enc.over && E.current(e.enc)?.id === E.PLAYER;
+  };
 
   return {
-    game: null, loadSeq: 0, mode: 'title', panel: null, dialogue: null, battle: null, lastBattle: null, toasts: [], victory: false,
+    game: null, loadSeq: 0, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false,
     settings: loadSettings(),
     ai: { mode: 'offline', model: null },
 
@@ -103,7 +172,7 @@ export const useGame = create<Store>((set, get) => {
 
     newGame(name) {
       const game = E.newGame(name.trim().slice(0, 20) || 'Hero');
-      set({ game, mode: 'explore', panel: 'help', dialogue: null, battle: null, victory: false });
+      set({ game, mode: 'explore', panel: 'help', dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
       autosave();
     },
 
@@ -111,8 +180,8 @@ export const useGame = create<Store>((set, get) => {
       const raw = localStorage.getItem(SAVE_PREFIX + slot);
       if (!raw) return false;
       try {
-        const game = JSON.parse(raw) as GameState;
-        set({ game, loadSeq: get().loadSeq + 1, mode: 'explore', panel: null, dialogue: null, battle: null, victory: false });
+        const game = E.migrate(JSON.parse(raw));
+        set({ game, loadSeq: get().loadSeq + 1, mode: 'explore', panel: null, dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
         get().toast([{ kind: 'info', text: 'Game loaded.' }]);
         return true;
       } catch { return false; }
@@ -130,7 +199,7 @@ export const useGame = create<Store>((set, get) => {
       return ['auto', '1', '2', '3'].map((slot) => ({ slot, label: localStorage.getItem(`${SAVE_PREFIX}${slot}-meta`) ?? '' })).filter((s) => s.label || s.slot !== 'auto');
     },
 
-    quitToTitle() { autosave(); set({ mode: 'title', panel: null, dialogue: null, battle: null }); },
+    quitToTitle() { autosave(); set({ mode: 'title', panel: null, dialogue: null, enc: null, improv: null }); },
 
     setSettings(s) {
       const settings = { ...get().settings, ...s };
@@ -157,7 +226,7 @@ export const useGame = create<Store>((set, get) => {
     travel(x, y) {
       const r = E.travel(get().game!, x, y);
       commit(r);
-      if (r.ok) { sfx('door'); autosave(); }
+      if (r.ok) { sfx('door'); set({ propMenu: null, improv: null }); autosave(); }
       return r.ok;
     },
 
@@ -171,7 +240,7 @@ export const useGame = create<Store>((set, get) => {
       if (lines.length) lines.push({ from: 'system', text: `${npc.name} remembers you.`, kind: 'info' });
       lines.push({ from: 'npc', text: ns.history.length ? (ns.relationship >= 3 ? 'Good to see you again, friend.' : ns.relationship <= -3 ? 'You again...' : 'Back again?') : npc.greeting });
       const suggestions = [npc.givesQuests ? 'Do you need any help?' : 'What do you want?', npc.shop ? 'What do you sell?' : 'Any rumors around here?', 'Tell me about yourself.'];
-      set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions }, panel: null });
+      set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions }, panel: null, improv: null, propMenu: null });
       sfx('blip');
     },
 
@@ -194,7 +263,7 @@ export const useGame = create<Store>((set, get) => {
         });
         const r = E.applyNpcActions(get().game!, npcId, res.actions, res.roll);
         const ns = r.state.npcs[npcId];
-        const sysLines: Line[] = r.events.map((e) => ({ from: 'system', text: e.text, kind: e.kind }));
+        const sysLines: Line[] = r.events.map(toLine);
         ns.history = [...ns.history, { from: 'player' as const, text: text.trim() }, { from: 'npc' as const, text: cleanReply(reply) }, ...r.events.filter((e) => e.kind !== 'warn').map((e) => ({ from: 'system' as const, text: e.text }))].slice(-14);
         set({ game: r.state });
         sfxFor(r.events);
@@ -202,7 +271,14 @@ export const useGame = create<Store>((set, get) => {
         upd((cur) => ({ ...cur, streaming: false, suggestions: res.suggestions, lines: [...cur.lines, ...sysLines] }));
         if (!wasWon && r.state.flags['game:won']) setTimeout(() => set({ victory: true }), 1200);
         if (r.openShop) set({ panel: 'shop' });
-        if (r.hostile) setTimeout(() => { set({ dialogue: null }); get().startBattle(r.hostile!, `npc_${npcId}`, npcId); }, 1400);
+        if (r.hostile) {
+          const n = E.NPCS[npcId];
+          setTimeout(() => {
+            const p = get().game!.player;
+            set({ dialogue: null });
+            get().startEncounter([{ spawnId: `npc_${npcId}`, enemyId: r.hostile!, x: n.x, y: n.y, npcId }], p.x, p.y);
+          }, 1400);
+        }
       } catch (e: any) {
         upd((cur) => ({ ...cur, streaming: false, lines: [...cur.lines.slice(0, -1), ...(reply ? [{ from: 'npc' as const, text: cleanReply(reply) }] : []), { from: 'system', text: e?.message ?? 'Connection error', kind: 'warn' }] }));
       }
@@ -210,96 +286,173 @@ export const useGame = create<Store>((set, get) => {
 
     buy(item) { const d = get().dialogue; if (d) commit(E.buyItem(get().game!, d.npcId, item)); },
     sell(item) { const d = get().dialogue; if (d) commit(E.sellItem(get().game!, d.npcId, item)); },
-    use(item) { commit(E.useItem(get().game!, item)); },
-    equip(item) { commit(E.equipItem(get().game!, item)); },
+    use(item) {
+      if (get().mode === 'encounter') { get().encAct({ type: 'item', item }); set({ panel: null }); return; }
+      commit(E.useItem(get().game!, item));
+    },
+    equip(item) { if (get().mode !== 'encounter') commit(E.equipItem(get().game!, item)); },
     rest() {
       const d = get().dialogue;
       if (!d) return;
       const r = E.rest(get().game!, d.npcId);
-      if (commit(r)) set({ dialogue: { ...d, lines: [...d.lines, ...r.events.map((e) => ({ from: 'system' as const, text: e.text, kind: e.kind }))] } });
+      if (commit(r)) set({ dialogue: { ...d, lines: [...d.lines, ...r.events.map(toLine)] } });
     },
 
-    startBattle(enemyId, spawnId, npcId) {
+    setTool(tool) { set({ tool, propMenu: null }); },
+    openPropMenu(propMenu) { set({ propMenu, tool: null }); },
+
+    interact(prop, verb, target) {
+      if (get().mode === 'encounter') return get().encAct({ type: 'interact', prop, verb, ...(target ?? {}) });
       const g = get().game!;
-      const battle = E.startBattle(enemyId, spawnId, npcId);
-      const e = E.ENEMIES[enemyId];
-      set({ mode: 'battle', panel: null, dialogue: null, battle: { battle, log: [{ from: 'system', text: `${e.name} appears!`, kind: 'warn' }], intro: '', busy: false, rewards: [] } });
+      let ok = false;
+      const r = E.spendAction(g, E.exploreEncounter(g), (c) => { ok = E.doInteract(c, prop, verb, target); });
+      if (!ok) { get().toast(r.events); return false; }
+      let game = r.state;
+      if (r.enc.over === 'lose') game = defeated(game);
+      set({ game, propMenu: null, tool: null });
+      get().toast(r.events);
+      playFx(r.fx);
+      sfxFor(r.events);
+      autosave();
+      return true;
+    },
+
+    startEncounter(foes, px, py, surprise = false) {
+      const g = get().game!;
+      const r = E.startEncounter(g, foes, px, py, Math.random, surprise);
+      const dur = fxDuration(r.fx);
+      set({ game: r.state, mode: 'encounter', panel: null, dialogue: null, propMenu: null, tool: null, improv: null, enc: { enc: r.enc, log: r.events.map(toLine), busy: dur > 0, rewards: [], intro: '' } });
+      bus.emit('enc-start', r.enc);
+      playFx(r.fx);
+      if (dur) setTimeout(() => { const c = get().enc; if (c) set({ enc: { ...c, busy: false } }); }, dur);
       sfx('hurt');
-      api.narrate('battle_start', `${e.name} (${e.persona}) confronts ${g.player.name} in ${E.MAPS[g.player.map].name}.`, get().settings.tone).then((text) => {
-        const b = get().battle;
-        if (text && b && b.battle.spawnId === spawnId) set({ battle: { ...b, intro: text } });
+      const names = [...new Set(foes.map((f) => E.ENEMIES[f.enemyId].name))].join(' and ');
+      api.narrate('battle_start', `${names} confront ${g.player.name} in ${E.MAPS[g.player.map].name}. The fight happens right here among the scenery.`, get().settings.tone).then((text) => {
+        const c = get().enc;
+        if (text && c && c.enc === r.enc) set({ enc: { ...c, intro: text } });
+        else if (text && c) set({ enc: { ...c, intro: c.intro || text } });
       });
     },
 
-    battleMove(move) {
-      const b = get().battle;
-      const g = get().game!;
-      if (!b || b.busy || b.battle.over) return;
-      const r = E.battleTurn(g, b.battle, move);
-      if (!r.ok) return get().toast(r.events);
-      finishTurn(g, b, r);
+    encAct(a) {
+      const cur = get().enc;
+      if (!cur || !encReady()) return false;
+      const r = E.encounterAction(get().game!, cur.enc, a);
+      if (!r.ok) { get().toast(r.events); return false; }
+      afterEnc(r);
+      return true;
     },
 
-    async battleTalk(text) {
-      const b = get().battle;
+    async encTalk(targetId, text) {
+      const cur = get().enc;
       const g = get().game!;
-      if (!b || b.busy || b.battle.over || !text.trim()) return;
-      set({ battle: { ...b, busy: true, log: [...b.log, { from: 'player', text: `"${text.trim()}"` }] } });
+      if (!cur || !encReady() || !text.trim()) return;
+      if (cur.enc.acted) return get().toast([{ kind: 'warn', text: 'You already used your action this turn.' }]);
+      const t = cur.enc.units.find((u) => u.id === targetId);
+      if (!t?.enemyId) return;
+      set({ enc: { ...cur, busy: true, log: [...cur.log, { from: 'player', text: `"${text.trim()}"` }] } });
       try {
-        const res = await api.battleTalk({ enemyId: b.battle.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
-        const cur = get().battle!;
-        const r = E.applyBattleTalk(get().game!, cur.battle, res.outcome, res.success);
-        const extra: Line[] = [{ from: 'npc', text: cleanReply(res.reply) }];
+        const res = await api.battleTalk({ enemyId: t.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
+        const c = get().enc!;
+        set({ enc: { ...c, busy: false } });
+        const r = E.spendAction(get().game!, c.enc, (ctx) => E.applyTalk(ctx, targetId, res.outcome as TalkOutcome, res.success));
+        const extra: Line[] = [{ from: 'npc', text: `${t.name}: ${cleanReply(res.reply)}` }];
         if (res.dc < 99) extra.push({ from: 'system', text: `Speech check: ${res.roll} vs DC ${res.dc} — ${res.success ? 'success' : 'failure'}`, kind: 'check' });
-        finishTurn(get().game!, { ...cur, log: [...cur.log, ...extra] }, r);
+        afterEnc(r, extra);
       } catch (e: any) {
-        const cur = get().battle!;
-        set({ battle: { ...cur, busy: false, log: [...cur.log, { from: 'system', text: e?.message ?? 'error', kind: 'warn' }] } });
+        const c = get().enc!;
+        set({ enc: { ...c, busy: false, log: [...c.log, { from: 'system', text: e?.message ?? 'error', kind: 'warn' }] } });
       }
     },
 
-    endBattle() {
-      const b = get().battle;
-      if (!b?.battle.over) return;
+    endEncounter() {
+      const cur = get().enc;
+      if (!cur?.enc.over) return;
       let g = get().game!;
-      if (b.battle.over === 'lose') {
-        const r = E.onPlayerDefeated(g);
-        g = r.state;
-        get().toast(r.events);
+      if (cur.enc.over === 'lose') g = defeated(g);
+      const end: EncEnd = { outcome: cur.enc.over, units: cur.enc.units.map((u) => ({ id: u.id, gone: u.gone, x: u.x, y: u.y, npcId: u.npcId })) };
+      set({ game: g, mode: 'explore', enc: null, tool: null, propMenu: null, improv: null });
+      bus.emit('enc-end', end);
+      autosave();
+    },
+
+    openImprov(text = '') {
+      const g = get().game;
+      if (!g) return;
+      const e = get().enc?.enc ?? null;
+      set({ improv: { phase: 'input', text, id: null, plan: null, suggestions: E.suggestImprov(E.buildScene(g, e)) }, propMenu: null, tool: null });
+    },
+    closeImprov() { const im = get().improv; if (im && (im.phase === 'thinking' || im.phase === 'rolling')) return; set({ improv: null }); },
+
+    async improvAsk(text) {
+      const g = get().game;
+      if (!g || !text.trim()) return;
+      const e = get().enc?.enc ?? null;
+      if (e && !encReady()) return get().toast([{ kind: 'warn', text: 'Wait for your turn.' }]);
+      if (e?.acted) return get().toast([{ kind: 'warn', text: 'You already used your action this turn.' }]);
+      const upd = (p: Partial<ImprovUi>) => { const im = get().improv; if (im) set({ improv: { ...im, ...p } }); };
+      upd({ phase: 'thinking', text: text.trim(), error: undefined });
+      try {
+        const res = await api.gmAct(E.buildScene(g, e), text.trim(), get().settings.tone);
+        const plan = E.validatePlan(get().game!, get().enc?.enc ?? null, res.plan);
+        upd({ phase: 'plan', id: res.id, plan });
+        if (!get().settings.confirmImprov && plan.feasible) await get().improvConfirm();
+      } catch (err: any) {
+        upd({ phase: 'input', error: err?.message ?? 'The GM is unavailable.' });
       }
-      set({ game: g, mode: 'explore', battle: null, lastBattle: { spawnId: b.battle.spawnId, outcome: b.battle.over } });
+    },
+
+    async improvConfirm() {
+      const im = get().improv;
+      if (!im?.plan?.feasible || !im.id || im.phase !== 'plan') return;
+      set({ improv: { ...im, phase: 'rolling' } });
+      try {
+        const dice = im.plan.check ? (await api.gmRoll(im.id)).dice : [10, 10];
+        const check = E.rollCheck(get().game!, im.plan, dice);
+        set({ improv: { ...get().improv!, dice, check } });
+        if (check && !check.success && (get().game!.inspiration ?? 0) > 0) { set({ improv: { ...get().improv!, phase: 'rolled' } }); return; }
+        get().improvApply();
+      } catch (err: any) {
+        set({ improv: { ...get().improv!, phase: 'plan', error: err?.message ?? 'Roll failed.' } });
+      }
+    },
+
+    async improvReroll() {
+      const im = get().improv;
+      const g = get().game;
+      if (!im?.plan || !im.id || im.phase !== 'rolled' || !g?.inspiration) return;
+      set({ game: { ...g, inspiration: 0 }, improv: { ...im, phase: 'rolling', rerolled: true } });
+      get().toast([{ kind: 'info', text: 'You spend Inspiration and reroll!' }]);
+      try {
+        const dice = (await api.gmRoll(im.id)).dice;
+        set({ improv: { ...get().improv!, dice, check: E.rollCheck(get().game!, im.plan, dice) } });
+      } catch { /* keep the original dice */ }
+      get().improvApply();
+    },
+
+    improvApply() {
+      const im = get().improv;
+      const g = get().game;
+      if (!im?.plan || !g) return;
+      const e = get().enc;
+      const r = E.resolvePlan(g, e?.enc ?? null, im.plan, im.dice ?? [10, 10]);
+      const narration = r.narration || (r.check && !r.check.success ? 'It doesn\'t work out.' : '');
+      set({ improv: { ...im, phase: 'done', check: r.check, narration } });
+      if (r.check?.success !== false) sfx('quest');
+      if (e && r.enc) {
+        afterEnc({ ...r, enc: r.enc }, [{ from: 'player', text: `Improvise: ${im.text}` }, ...(narration ? [{ from: 'npc' as const, text: narration }] : [])]);
+        return;
+      }
+      let game = r.state;
+      if (!r.ok) game = defeated(game);
+      set({ game });
+      get().toast(r.events);
+      playFx(r.fx);
       autosave();
     },
 
     dismissVictory() { set({ victory: false }); },
   };
-
-  function finishTurn(before: GameState, b: BattleUi, r: E.TurnResult) {
-    let game = r.state;
-    const dmgEnemy = b.battle.hp - r.battle.hp;
-    const hpDelta = r.state.player.hp - before.player.hp;
-    if (dmgEnemy > 0) { bus.emit('fx', { type: 'enemy-hit', amount: dmgEnemy }); sfx('hit'); }
-    if (hpDelta < 0) setTimeout(() => { bus.emit('fx', { type: 'player-hit', amount: -hpDelta }); sfx('hurt'); }, 350);
-    if (hpDelta > 0) bus.emit('fx', { type: 'heal', amount: hpDelta });
-    const log = [...b.log, ...r.events.map((e) => ({ from: 'system' as const, text: e.text, kind: e.kind }))].slice(-40);
-    let rewards: GameEvent[] = [];
-    if (r.battle.over === 'win') {
-      const res = E.onEnemyDefeated(game, r.battle.enemyId, Math.random, r.battle.npcId);
-      game = res.state;
-      rewards = res.events;
-      bus.emit('fx', { type: 'enemy-defeated' });
-      setTimeout(() => sfx(res.events.some((e) => e.kind === 'level') ? 'level' : 'win'), 400);
-      if (E.ENEMIES[r.battle.enemyId].boss) {
-        api.narrate('boss_defeated', `${game.player.name} destroys the Hollow King in the crypt. Elder Maren awaits news.`, get().settings.tone).then((text) => {
-          const cur = get().battle;
-          if (text && cur) set({ battle: { ...cur, intro: text } });
-        });
-      }
-    } else if (r.battle.over === 'fled' || r.battle.over === 'spared') bus.emit('fx', { type: 'enemy-fled' });
-    else if (r.battle.over === 'lose') setTimeout(() => sfx('lose'), 400);
-    set({ game, battle: { ...b, battle: r.battle, log, busy: true, rewards } });
-    setTimeout(() => { const cur = get().battle; if (cur) set({ battle: { ...cur, busy: false } }); }, 550);
-  }
 });
 
 if (import.meta.env.DEV) (window as any).__store = useGame;

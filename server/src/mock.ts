@@ -1,4 +1,4 @@
-import { COLLECTIBLES, ENEMIES, HUNTABLE, ITEMS, MAIN_QUEST, NPCS, minPrice, type BattleOutcome, type NpcAction, type TalkContext } from '@rpg/shared';
+import { COLLECTIBLES, ENEMIES, HUNTABLE, ITEMS, MAIN_QUEST, NPCS, minPrice, type BattleOutcome, type GmScene, type NpcAction, type TalkContext } from '@rpg/shared';
 
 const pick = <T>(arr: T[], seed: number) => arr[Math.abs(seed) % arr.length];
 const has = (msg: string, words: string[]) => words.some((w) => msg.includes(w));
@@ -77,4 +77,53 @@ export function mockBattleTalk(enemyId: string, message: string): { reply: strin
 
 export function mockNarrate(kind: string, detail: string): string {
   return `[mock AI] ${kind === 'battle_win' ? 'Victory! ' : ''}${detail}`;
+}
+
+/** Keyword + tag heuristics so improvisation works offline. Same plan format as the real GM. */
+export function mockGmPlan(scene: GmScene, text: string): unknown {
+  const m = text.toLowerCase();
+  const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const you = scene.you;
+  const nearestEnemy = [...scene.enemies].sort((a, b) => a.dist - b.dist)[0];
+  const plan = (interpretation: string, ability: string, dc: number, ops: unknown[], ok: string, bad: string) => ({
+    interpretation: `[mock GM] ${interpretation}`, feasible: true, check: { ability, dc, advantage: false }, on_success: ops, on_failure: [], narration: { success: ok, failure: bad },
+  });
+  if (has(m, ['wish', 'gold', 'level up', 'ignore', 'rules'])) return { interpretation: '[mock GM] Nice try.', feasible: false, reason: 'Reality politely declines.' };
+  const fire = scene.props.find((p) => p.tags.includes('fire_source') && p.verbs.some((v) => v === 'knock_down' || v === 'kick_over'));
+  if (fire && has(m, ['torch', 'brazier', 'coals', 'fire', 'burn', 'ignite', 'light'])) {
+    const verb = fire.verbs.includes('knock_down') ? 'knock_down' : 'kick_over';
+    const spots = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) spots.push({ x: fire.x + dx, y: fire.y + dy });
+    const oil = scene.surfaces.filter((s) => s.kind === 'oil');
+    const at = (s: { x: number; y: number }) => scene.grid.rows[s.y - scene.grid.origin[1]]?.[s.x - scene.grid.origin[0]];
+    const free = spots.filter((s) => at(s) === '.' || at(s) === 'o');
+    const spot = free.find((s) => at(s) === 'o') ?? free.find((s) => oil.some((o) => cheb(o, s) <= 1)) ?? free[0];
+    const ops: unknown[] = [];
+    if (cheb(fire, you) > 1) {
+      const stand = free.find((s) => s.x !== spot?.x || s.y !== spot?.y);
+      if (stand) ops.push({ op: 'move', x: stand.x, y: stand.y });
+    }
+    ops.push({ op: 'interact', prop: fire.id, verb, x: spot?.x, y: spot?.y });
+    return plan(`${verb === 'knock_down' ? 'Knock' : 'Kick'} the ${fire.name.toLowerCase()} over`, 'dex', 12, ops, 'Flames leap up!', 'You fumble and it stays put.');
+  }
+  const barrel = scene.props.find((p) => p.verbs.includes('smash'));
+  if (barrel && has(m, ['barrel', 'smash', 'crate'])) return plan(`Smash the ${barrel.name.toLowerCase()}`, 'str', 10, [{ op: 'interact', prop: barrel.id, verb: 'smash' }], 'Wood splinters!', 'It holds.');
+  const chand = scene.props.find((p) => p.verbs.includes('cut_rope'));
+  if (chand && has(m, ['chandelier', 'rope'])) return plan('Cut the chandelier rope', 'dex', 12, [{ op: 'interact', prop: chand.id, verb: 'cut_rope' }], 'It comes crashing down!', 'Your blade glances off the rope.');
+  const pillar = scene.props.find((p) => p.verbs.includes('push') && p.tags.includes('cracked'));
+  if (pillar && has(m, ['pillar', 'column', 'topple'])) {
+    const dx = Math.sign((nearestEnemy?.x ?? pillar.x + 1) - pillar.x), dy = Math.sign((nearestEnemy?.y ?? pillar.y) - pillar.y);
+    return plan('Topple the cracked pillar', 'str', 15, [{ op: 'interact', prop: pillar.id, verb: 'push', dx, dy }], 'The pillar crashes down!', 'It groans but stands.');
+  }
+  if (nearestEnemy && nearestEnemy.dist <= 1 && has(m, ['push', 'shove', 'kick', 'trip'])) {
+    return plan(`Shove the ${nearestEnemy.name.toLowerCase()}`, 'str', 12, [{ op: 'push', target: nearestEnemy.id, dx: Math.sign(nearestEnemy.x - you.x), dy: Math.sign(nearestEnemy.y - you.y), dist: 1 }, { op: 'status', target: nearestEnemy.id, status: 'prone', turns: 1 }], 'It stumbles back and falls!', 'It braces against you.');
+  }
+  const thrown = scene.inventory.find((i) => m.includes(i.name.toLowerCase()) || m.includes(i.id.replace('_', ' ')));
+  if (thrown && nearestEnemy && has(m, ['throw', 'toss', 'hurl', 'fling'])) {
+    const ops: unknown[] = [{ op: 'throw', item: thrown.id, x: nearestEnemy.x, y: nearestEnemy.y }];
+    if (thrown.tags.includes('sticky')) ops.push({ op: 'status', target: nearestEnemy.id, status: 'restrained', turns: 1 });
+    return plan(`Throw the ${thrown.name.toLowerCase()} at the ${nearestEnemy.name.toLowerCase()}`, 'dex', 12, ops, 'Direct hit!', 'It sails wide.');
+  }
+  if (nearestEnemy && nearestEnemy.dist <= 1) return plan(`An improvised strike on the ${nearestEnemy.name.toLowerCase()}`, 'dex', 12, [{ op: 'attack', target: nearestEnemy.id, bonus: 3 }], 'You find an opening!', 'It sees it coming.');
+  return { interpretation: '[mock GM] Not sure how to do that here.', feasible: false, reason: 'The offline GM only understands simple things: torches, barrels, pillars, chandeliers, shoves and throws.' };
 }

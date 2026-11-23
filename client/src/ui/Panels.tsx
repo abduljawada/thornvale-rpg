@@ -1,4 +1,4 @@
-import { ITEMS, NPCS, questObjectiveText, questReady, sellPrice, shopPrice, totalAtk, totalDef, xpToNext } from '@rpg/shared';
+import { ABILITIES, ABILITY_NAMES, ITEMS, mod, NPCS, questObjectiveText, questReady, sellPrice, shopPrice, totalAtk, totalDef, xpToNext } from '@rpg/shared';
 import { itemIconUrl, portraitUrl } from '../game/textures.ts';
 import { useGame } from '../store.ts';
 
@@ -69,7 +69,8 @@ function Character() {
           <h3>{p.name}</h3>
           <div>Level {p.level} · XP {p.xp}/{xpToNext(p.level)}</div>
           <div>HP {p.hp}/{p.maxHp} · MP {p.mp}/{p.maxMp}</div>
-          <div>ATK {totalAtk(p)} · DEF {totalDef(p)} · Gold {p.gold}</div>
+          <div>ATK {totalAtk(p)} · DEF {totalDef(p)} · Gold {p.gold}{(g.inspiration ?? 0) > 0 ? ' · ★ Inspired' : ''}</div>
+          <div className="abilities">{ABILITIES.map((a) => <span key={a} title={ABILITY_NAMES[a]}><b>{a.toUpperCase()}</b> {p.abilities[a]} ({mod(p, a) >= 0 ? '+' : ''}{mod(p, a)}) </span>)}</div>
           <div className="muted">Weapon: {p.equipped.weapon ? ITEMS[p.equipped.weapon].name : 'none'} · Armor: {p.equipped.armor ? ITEMS[p.equipped.armor].name : 'none'}</div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import type { BattleOutcome, NpcAction, Roll, TalkContext, TalkStreamMsg } from '@rpg/shared';
+import type { BattleOutcome, GmPlan, GmScene, NpcAction, Roll, TalkContext, TalkStreamMsg } from '@rpg/shared';
 
 export async function health(): Promise<{ ai: 'openai' | 'mock'; model: string | null }> {
   const r = await fetch('/api/health');
@@ -45,3 +45,13 @@ export async function narrate(kind: string, detail: string, tone: string): Promi
     return '';
   }
 }
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error ?? `Server error ${r.status}`);
+  return j as T;
+}
+
+export const gmAct = (scene: GmScene, text: string, tone: string) => post<{ id: string | null; plan: GmPlan }>('/api/gm/act', { scene, text, tone });
+export const gmRoll = (id: string) => post<{ dice: number[]; reroll: boolean }>('/api/gm/roll', { id });

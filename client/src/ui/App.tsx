@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useGame } from '../store.ts';
-import { BattleUi } from './Battle.tsx';
 import { Dialogue } from './Dialogue.tsx';
+import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
 import { GameCanvas } from './GameCanvas.tsx';
 import { Hud, Toasts } from './Hud.tsx';
 import { Panels } from './Panels.tsx';
@@ -51,8 +51,16 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const st = useGame.getState();
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
-      if (st.mode === 'title' || st.mode === 'battle') return;
+      if (st.mode === 'title') return;
       const k = e.key.toLowerCase();
+      if (st.mode === 'encounter') {
+        if (k === 'escape') { if (st.improv) st.closeImprov(); else if (st.propMenu) st.openPropMenu(null); else if (st.tool) st.setTool(null); else if (st.panel) st.setPanel(null); }
+        else if (k === 'f' && !st.improv) { e.preventDefault(); st.openImprov(); }
+        else if (k === 'i') st.setPanel(st.panel === 'inventory' ? null : 'inventory');
+        return;
+      }
+      if (k === 'escape' && (st.improv || st.propMenu)) { if (st.improv) st.closeImprov(); else st.openPropMenu(null); return; }
+      if (k === 'f' && st.mode === 'explore' && !st.improv && !st.panel) { e.preventDefault(); st.openImprov(); return; }
       if (k === 'escape') {
         if (st.panel === 'shop') st.setPanel(null);
         else if (st.mode === 'dialogue') st.closeDialogue();
@@ -69,9 +77,11 @@ export function App() {
   return (
     <div className="app">
       <GameCanvas key={s.game.createdAt} />
-      {s.mode !== 'battle' && <Hud />}
+      {s.mode !== 'encounter' && <Hud />}
       {s.mode === 'dialogue' && <Dialogue />}
-      {s.mode === 'battle' && <BattleUi />}
+      {s.mode === 'encounter' && <EncounterUi />}
+      {s.mode !== 'dialogue' && !s.improv && <PropMenu />}
+      {s.mode !== 'dialogue' && s.improv && <ImprovCard />}
       <Panels />
       <Toasts />
       {s.victory && <Victory />}
