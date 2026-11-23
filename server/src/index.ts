@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { BattleOutcomeSchema, ENEMIES, NPCS, metaRefusal, parsePlan, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
+import { BattleOutcomeSchema, ENEMIES, NPCS, asLang, metaRefusal, parsePlan, t, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
 import { chatJson, chatText, client, MODEL, streamChat } from './llm.ts';
 import { mockBattleTalk, mockGmPlan, mockNarrate, mockNpcReply } from './mock.ts';
 import { battleTalkPrompt, gmPrompt, narratePrompt, npcSystemPrompt, npcUserPrompt } from './prompts.ts';
@@ -32,7 +32,7 @@ app.post('/api/npc/talk', async (req, res) => {
   const send = (m: TalkStreamMsg) => res.write(JSON.stringify(m) + '\n');
   const t0 = Date.now();
   if (!client) {
-    const r = mockNpcReply(ctx);
+    const r = mockNpcReply(ctx, asLang(ctx.lang));
     for (const w of r.reply.match(/\S+\s*/g) ?? []) { send({ t: 'token', v: w }); await new Promise((ok) => setTimeout(ok, 25)); }
     send({ t: 'done', actions: r.actions, suggestions: r.suggestions, roll });
     return res.end();
@@ -46,20 +46,21 @@ app.post('/api/npc/talk', async (req, res) => {
     log(`talk ${ctx.npcId} ttft=${firstToken}ms total=${Date.now() - t0}ms actions=${r.actions.map((a) => a.type).join(',')}`);
   } catch (e: any) {
     log('talk error', e?.status, e?.message);
-    send({ t: 'error', message: e?.status === 401 ? 'Invalid OpenAI API key.' : 'The NPC seems lost in thought (AI error). Try again.' });
+    send({ t: 'error', message: t(e?.status === 401 ? 'ai.badKey' : 'ai.npcError', {}, asLang(ctx.lang)) });
   }
   res.end();
 });
 
 app.post('/api/battle/talk', async (req, res) => {
   const { enemyId, message, tone, mod } = req.body ?? {};
+  const lang = asLang(req.body?.lang);
   if (!ENEMIES[enemyId] || typeof message !== 'string') return res.status(400).json({ error: 'bad request' });
   const roll = d20() + Math.max(-3, Math.min(6, Math.round(mod ?? 0)));
   try {
     let r: { reply: string; outcome: string; dc: number };
-    if (!client) r = mockBattleTalk(enemyId, message);
+    if (!client) r = mockBattleTalk(enemyId, message, lang);
     else {
-      const p = battleTalkPrompt(enemyId, message, roll, tone);
+      const p = battleTalkPrompt(enemyId, message, roll, tone, lang);
       r = await chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }]);
     }
     const outcome = BattleOutcomeSchema.catch('none').parse(r.outcome);
@@ -77,22 +78,23 @@ const PLAN_TTL = 10 * 60_000;
 
 app.post('/api/gm/act', async (req, res) => {
   const { scene, text, tone } = (req.body ?? {}) as { scene: GmScene; text: string; tone: string };
+  const lang = asLang(req.body?.lang);
   if (!scene?.you || typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'bad request' });
   const t0 = Date.now();
   try {
-    const refused = metaRefusal(text);
+    const refused = metaRefusal(text, lang);
     if (refused) {
       log('gm act refused (meta)');
       return res.json({ id: null, plan: refused });
     }
     let raw: unknown;
-    if (!client) raw = mockGmPlan(scene, text);
+    if (!client) raw = mockGmPlan(scene, text, lang);
     else {
-      const p = gmPrompt(scene, text, tone);
+      const p = gmPrompt(scene, text, tone, lang);
       raw = await chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }]);
     }
     const plan = parsePlan(raw);
-    if (!plan) return res.json({ id: null, plan: { interpretation: '', feasible: false, reason: 'The GM is puzzled. Try rephrasing.', on_success: [], on_failure: [], narration: { success: '', failure: '' } } });
+    if (!plan) return res.json({ id: null, plan: { interpretation: '', feasible: false, reason: t('gm.puzzled', {}, lang), on_success: [], on_failure: [], narration: { success: '', failure: '' } } });
     const now = Date.now();
     for (const [k, v] of plans) if (now - v.at > PLAN_TTL) plans.delete(k);
     const id = randomUUID();
@@ -101,7 +103,7 @@ app.post('/api/gm/act', async (req, res) => {
     res.json({ id, plan });
   } catch (e: any) {
     log('gm act error', e?.message);
-    res.status(502).json({ error: e?.status === 401 ? 'Invalid OpenAI API key.' : 'The GM is lost in thought (AI error). Try again.' });
+    res.status(502).json({ error: t(e?.status === 401 ? 'ai.badKey' : 'ai.gmError', {}, lang) });
   }
 });
 
@@ -115,10 +117,11 @@ app.post('/api/gm/roll', (req, res) => {
 
 app.post('/api/narrate', async (req, res) => {
   const { kind, detail, tone } = req.body ?? {};
+  const lang = asLang(req.body?.lang);
   if (typeof kind !== 'string' || typeof detail !== 'string') return res.status(400).json({ error: 'bad request' });
   try {
-    if (!client) return res.json({ text: mockNarrate(kind, detail) });
-    const p = narratePrompt(kind, detail, tone);
+    if (!client) return res.json({ text: mockNarrate(kind, detail, lang) });
+    const p = narratePrompt(kind, detail, tone, lang);
     res.json({ text: (await chatText([{ role: 'system', content: p.system }, { role: 'user', content: p.user }])).slice(0, 300) });
   } catch (e: any) {
     log('narrate error', e?.message);

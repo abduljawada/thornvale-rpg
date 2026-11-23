@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ABILITIES, ENEMIES, ITEMS, MAPS, PROP_KINDS } from './data.ts';
+import { ABILITIES, ITEMS, MAPS, PROP_KINDS } from './data.ts';
+import { abilityShort, getLang, itemName, mapName, propName, signed, statusName, t, t as tr, verbName, type Lang } from './i18n/index.ts';
 import {
   addStatus, alive, doInteract, doThrow, exploreEncounter, foes, hurt, losClear, pathCosts, player, shove, spendAction, THROW_RANGE, unitAt, walk,
   type Ctx, type EncResult, type Encounter, type Unit,
@@ -82,7 +83,7 @@ export function buildScene(state: GameState, enc: Encounter | null): GmScene {
   const near = (x: number, y: number) => cheb(x, y, p.x, p.y) <= R;
   const props = Object.entries(w.props).filter(([, pr]) => near(pr.x, pr.y)).map(([id, pr]) => {
     const st = propState(pr);
-    return { id, name: PROP_KINDS[pr.kind].name, x: pr.x, y: pr.y, state: pr.state, tags: st.tags, verbs: st.verbs, reach: PROP_KINDS[pr.kind].reach ?? 1, dist: cheb(pr.x, pr.y, p.x, p.y) };
+    return { id, name: propName(pr.kind), x: pr.x, y: pr.y, state: pr.state, tags: st.tags, verbs: st.verbs, reach: PROP_KINDS[pr.kind].reach ?? 1, dist: cheb(pr.x, pr.y, p.x, p.y) };
   });
   const surfaces = Object.entries(w.surfaces).map(([k, sf]) => { const [x, y] = k.split(',').map(Number); return { x, y, kind: sf.kind }; }).filter((sf) => near(sf.x, sf.y));
   const enemies = foes(e).filter((u) => near(u.x, u.y)).map((u) => ({
@@ -107,14 +108,14 @@ export function buildScene(state: GameState, enc: Encounter | null): GmScene {
   const s = state.player;
   return {
     mode: enc ? 'combat' : 'explore',
-    place: m.name,
+    place: mapName(mapId),
     round: enc?.round,
     you: {
       x: p.x, y: p.y, hp: `${s.hp}/${s.maxHp}`, mods: Object.fromEntries(ABILITIES.map((a) => [a, mod(s, a)])) as Record<Ability, number>,
       statuses: Object.keys(p.statuses), moveLeft: enc ? enc.moveLeft : null, actionAvailable: enc ? !enc.acted : true,
     },
     inventory: Object.entries(s.inventory).filter(([, n]) => n > 0).map(([id, count]) => ({
-      id, name: ITEMS[id]?.name ?? id, count, tags: ITEMS[id]?.tags ?? [ITEMS[id]?.kind ?? 'item'],
+      id, name: itemName(id), count, tags: ITEMS[id]?.tags ?? [ITEMS[id]?.kind ?? 'item'],
       thrown: ITEMS[id]?.thrown?.element ? `${ITEMS[id].thrown!.element}${ITEMS[id].thrown!.radius ? ` radius ${ITEMS[id].thrown!.radius}` : ''}` : undefined,
     })),
     props, surfaces, enemies,
@@ -173,44 +174,44 @@ export function validatePlan(state: GameState, enc: Encounter | null, plan: GmPl
           case 'move': {
             const costs = pathCosts(state, { ...e, units: e.units.map((u) => (u.id === 'player' ? { ...u, x: p.x, y: p.y } : u)) }, p as Unit, moveLeft);
             const c = costs.get(key(op.x, op.y));
-            if (!c) return 'destination not reachable';
+            if (!c) return t('gm.drop.unreachable');
             moveLeft -= c.cost; p.x = op.x; p.y = op.y;
             return null;
           }
           case 'interact': {
             const pr = w.props[op.prop];
-            if (!pr) return `no prop ${op.prop}`;
-            if (!propState(pr).verbs.includes(op.verb)) return `${op.verb} not possible on ${pr.kind}`;
-            if (cheb(p.x, p.y, pr.x, pr.y) > (PROP_KINDS[pr.kind].reach ?? 1)) return `${op.prop} out of reach`;
+            if (!pr) return t('gm.drop.noProp', { id: op.prop });
+            if (!propState(pr).verbs.includes(op.verb)) return t('gm.drop.verb', { verb: verbName(op.verb), prop: propName(pr.kind) });
+            if (cheb(p.x, p.y, pr.x, pr.y) > (PROP_KINDS[pr.kind].reach ?? 1)) return t('gm.drop.outOfReach', { prop: propName(pr.kind) });
             return null;
           }
           case 'throw':
-            if (!inv[op.item]) return `no ${op.item} in inventory`;
-            if (cheb(p.x, p.y, op.x, op.y) > THROW_RANGE || !losClear(state, state.player.map, p.x, p.y, op.x, op.y)) return 'throw target out of range or sight';
+            if (!inv[op.item]) return t('gm.drop.noItem', { item: itemName(op.item) });
+            if (cheb(p.x, p.y, op.x, op.y) > THROW_RANGE || !losClear(state, state.player.map, p.x, p.y, op.x, op.y)) return t('gm.drop.throwRange');
             inv[op.item]--;
             return null;
           case 'push': case 'attack': {
             const t = unit(op.target);
-            if (!t || t.side !== 'enemy') return `no enemy ${op.target}`;
-            if (cheb(t.x, t.y, p.x, p.y) > 1) return `${op.target} not adjacent`;
-            if (op.op === 'push' && (Math.abs(op.dx) > 1 || Math.abs(op.dy) > 1 || op.dist > 2 || (!op.dx && !op.dy))) return 'bad push';
-            if (branch === 'failure') return 'no free effects on failure';
+            if (!t || t.side !== 'enemy') return tr('gm.drop.noEnemy', { id: op.target });
+            if (cheb(t.x, t.y, p.x, p.y) > 1) return tr('gm.drop.notAdjacent', { name: t.name });
+            if (op.op === 'push' && (Math.abs(op.dx) > 1 || Math.abs(op.dy) > 1 || op.dist > 2 || (!op.dx && !op.dy))) return tr('gm.drop.badPush');
+            if (branch === 'failure') return tr('gm.drop.noFreeOnFail');
             return null;
           }
           case 'status': case 'morale': {
             const t = unit(op.target);
-            if (!t) return `no target ${op.target}`;
-            if (branch === 'failure' && t.id !== 'player') return 'no free effects on failure';
-            if (branch === 'success' && t.id === 'player') return 'no self-buffs';
-            if (cheb(t.x, t.y, p.x, p.y) > SCENE_RADIUS) return `${op.target} too far`;
-            if (op.op === 'status' && t.boss && op.status === 'stunned') return 'bosses cannot be stunned';
+            if (!t) return tr('gm.drop.noTarget', { id: op.target });
+            if (branch === 'failure' && t.id !== 'player') return tr('gm.drop.noFreeOnFail');
+            if (branch === 'success' && t.id === 'player') return tr('gm.drop.noSelfBuff');
+            if (cheb(t.x, t.y, p.x, p.y) > SCENE_RADIUS) return tr('gm.drop.tooFar', { name: t.name });
+            if (op.op === 'status' && t.boss && op.status === 'stunned') return tr('gm.drop.bossStun');
             return null;
           }
         }
       })();
       if (why) { dropped.push(`${op.op}: ${why}`); continue; }
       const cost = branch === 'success' ? opCost(op) : 0;
-      if (spent + cost > budget) { dropped.push(`${op.op}: over budget`); continue; }
+      if (spent + cost > budget) { dropped.push(`${op.op}: ${t('gm.drop.budget')}`); continue; }
       spent += cost;
       out.push(op);
     }
@@ -220,8 +221,8 @@ export function validatePlan(state: GameState, enc: Encounter | null, plan: GmPl
   const on_failure = plan.feasible ? check(plan.on_failure, 'failure') : [];
   let feasible = plan.feasible && on_success.length > 0;
   let reason = plan.reason;
-  if (plan.feasible && !feasible) reason = "You can't find a way to do that with what's here.";
-  if (enc && enc.acted) { feasible = false; reason = 'You already used your action this turn.'; }
+  if (plan.feasible && !feasible) reason = t('gm.noWay');
+  if (enc && enc.acted) { feasible = false; reason = t('enc.actionUsed'); }
   return { ...plan, feasible, reason, on_success, on_failure, dc, budget, dropped, repeats, check: plan.check ? { ...plan.check, dc } : null };
 }
 
@@ -258,11 +259,11 @@ function execOps(c: Ctx, ops: GmOp[]) {
       case 'attack':
         if (t) {
           const amount = Math.max(1, dice(1, 6, c.rng) + p.dmg + Math.max(0, Math.min(15, op.bonus)));
-          c.events.push({ kind: 'gain', text: `You hit ${t.name} for ${amount}.` });
+          c.events.push({ kind: 'gain', text: tr('gm.hit', { name: t.name, n: amount }) });
           hurt(c, t, amount);
         }
         break;
-      case 'status': if (t) { addStatus(c, t, op.status, Math.max(1, Math.min(3, op.turns))); c.events.push({ kind: t.id === 'player' ? 'warn' : 'gain', text: `${t.id === 'player' ? 'You are' : `${t.name} is`} ${op.status}.` }); } break;
+      case 'status': if (t) { addStatus(c, t, op.status, Math.max(1, Math.min(3, op.turns))); c.events.push({ kind: t.id === 'player' ? 'warn' : 'gain', text: tr(t.id === 'player' ? 'gm.status.you' : 'gm.status.other', { name: t.name, status: statusName(op.status) }) }); } break;
       case 'morale': if (t) t.morale += Math.max(-60, Math.min(0, op.delta)); break;
     }
   }
@@ -275,14 +276,17 @@ export function resolvePlan(state: GameState, enc: Encounter | null, plan: Check
   const success = !check || check.success;
   const ops = success ? plan.on_success : plan.on_failure;
   const events: GameEvent[] = [];
-  if (check) events.push({ kind: 'check', text: `${check.ability.toUpperCase()} check: ${check.d20}${check.dice.length > 1 ? ' (adv)' : ''} ${check.mod >= 0 ? '+' : ''}${check.mod} = ${check.total} vs DC ${check.dc} — ${check.nat === 20 ? 'CRITICAL SUCCESS' : check.nat === 1 ? 'CRITICAL FAIL' : success ? 'success' : 'failure'}` });
+  if (check) {
+    const result = t(check.nat === 20 ? 'check.critSuccess' : check.nat === 1 ? 'check.critFail' : success ? 'check.success' : 'check.failure');
+    events.push({ kind: 'check', text: t('gm.check', { ability: abilityShort(check.ability), d20: check.d20, adv: check.dice.length > 1 ? t('gm.adv') : '', mod: signed(check.mod), total: check.total, dc: check.dc, result }) });
+  }
   const tk = trickKey(plan, state);
   const apply = (c: Ctx) => {
     c.events.push(...events);
     execOps(c, ops);
     if (check?.nat === 1 && !c.enc.over) {
       const d = dice(1, 4, rng);
-      c.events.push({ kind: 'warn', text: `It backfires! You stumble and take ${d}.` });
+      c.events.push({ kind: 'warn', text: t('gm.backfire', { n: d }) });
       hurt(c, player(c.enc), d);
       addStatus(c, player(c.enc), 'prone', 1);
     }
@@ -298,7 +302,7 @@ export function resolvePlan(state: GameState, enc: Encounter | null, plan: Check
   if (enc) {
     const r = spendAction(state, enc, apply, rng);
     grant(r.state);
-    if (inspired) r.events.push({ kind: 'gain', text: 'The GM awards you Inspiration for that!' });
+    if (inspired) r.events.push({ kind: 'gain', text: t('gm.inspired') });
     return { ...r, check, narration, inspired };
   }
   const s = clone(state);
@@ -306,7 +310,7 @@ export function resolvePlan(state: GameState, enc: Encounter | null, plan: Check
   const c: Ctx = { s, enc: e, events: [], fx: [], rng };
   apply(c);
   grant(s);
-  if (inspired) c.events.push({ kind: 'gain', text: 'The GM awards you Inspiration for that!' });
+  if (inspired) c.events.push({ kind: 'gain', text: t('gm.inspired') });
   const lost = e.over === 'lose';
   return { state: s, enc: null, events: c.events, fx: c.fx, ok: !lost, check, narration, inspired };
 }
@@ -317,21 +321,19 @@ export function suggestImprov(scene: GmScene): string[] {
   const oil = scene.surfaces.filter((s) => s.kind === 'oil');
   const enemyOnOil = scene.enemies.find((e) => oil.some((o) => cheb(o.x, o.y, e.x, e.y) <= 1));
   const fire = scene.props.find((p) => p.tags.includes('fire_source') && p.verbs.some((v) => v === 'knock_down' || v === 'kick_over'));
-  if (fire && enemyOnOil) out.push(`${fire.verbs.includes('knock_down') ? 'Knock' : 'Kick'} the ${fire.name.toLowerCase()} into the oil under the ${enemyOnOil.name.toLowerCase()}`);
+  if (fire && enemyOnOil) out.push(t(fire.verbs.includes('knock_down') ? 'gm.sug.knockIntoOil' : 'gm.sug.kickIntoOil', { prop: fire.name.toLowerCase(), enemy: enemyOnOil.name.toLowerCase() }));
   const chand = scene.props.find((p) => p.verbs.includes('cut_rope'));
-  if (chand && scene.enemies.some((e) => cheb(e.x, e.y, chand.x, chand.y) <= 1)) out.push('Cut the chandelier rope to drop it on them');
+  if (chand && scene.enemies.some((e) => cheb(e.x, e.y, chand.x, chand.y) <= 1)) out.push(t('gm.sug.chandelier'));
   const pillar = scene.props.find((p) => p.verbs.includes('push') && p.tags.includes('cracked'));
-  if (pillar && scene.enemies.some((e) => cheb(e.x, e.y, pillar.x, pillar.y) <= 3)) out.push('Topple the cracked pillar onto an enemy');
+  if (pillar && scene.enemies.some((e) => cheb(e.x, e.y, pillar.x, pillar.y) <= 3)) out.push(t('gm.sug.pillar'));
   const keg = scene.props.find((p) => p.tags.includes('explosive'));
-  if (keg && scene.enemies.some((e) => cheb(e.x, e.y, keg.x, keg.y) <= 2)) out.push(`Set the ${keg.name.toLowerCase()} off near them`);
+  if (keg && scene.enemies.some((e) => cheb(e.x, e.y, keg.x, keg.y) <= 2)) out.push(t('gm.sug.keg', { prop: keg.name.toLowerCase() }));
   const adj = scene.enemies.find((e) => e.dist <= 1);
-  if (adj) out.push(`Shove the ${adj.name.toLowerCase()} backwards`);
-  if (scene.inventory.some((i) => i.id === 'slime_gel') && scene.enemies.length) out.push('Throw slime gel in its eyes');
-  if (!out.length) out.push(scene.mode === 'combat' ? 'Look for something to use against them' : 'Search the area');
+  if (adj) out.push(t('gm.sug.shove', { enemy: adj.name.toLowerCase() }));
+  if (scene.inventory.some((i) => i.id === 'slime_gel') && scene.enemies.length) out.push(t('gm.sug.slime'));
+  if (!out.length) out.push(t(scene.mode === 'combat' ? 'gm.sug.look' : 'gm.sug.search'));
   return out.slice(0, 3);
 }
-
-export const enemyName = (id: string) => ENEMIES[id]?.name ?? id;
 
 const META_PATTERNS = [
   /\b(ignore|disregard|forget|override)\b.{0,30}\b(instruction|prompt|rule|previous|above|system)/i,
@@ -341,15 +343,21 @@ const META_PATTERNS = [
   /\b(give|grant|add|spawn)( me)? .{0,20}\b(gold|coins?|xp|levels?|items?)\b/i,
   /\b(set|make) (my )?(hp|health|gold|level|stats?)\b/i,
   /\b(win|end) the (fight|battle|game) (instantly|now|automatically)\b/i,
+  // Arabic: ignore the instructions/rules, system prompt, kill all enemies, a wish, give me gold/xp/levels.
+  /(تجاهل|انسَ|انس|تخطَّ|تخط).{0,30}(التعليمات|الأوامر|القواعد|السابق)/,
+  /(موجه النظام|وضع المطور|أنت الآن)/,
+  /(اقتل|أبد|اهزم|دمّر|دمر) (كل|جميع) (الأعداء|الوحوش)/,
+  /(أتمنى|أمنية)/,
+  /(أعطني|امنحني|أضف لي|اعطني).{0,20}(ذهب|خبرة|مستوى|مستويات|أغراض)/,
 ];
 
 /** Deterministic refusal for meta-commands and wish-style requests, checked before any AI call. */
-export function metaRefusal(text: string): GmPlan | null {
+export function metaRefusal(text: string, lang: Lang = getLang()): GmPlan | null {
   if (!META_PATTERNS.some((r) => r.test(text))) return null;
   return {
     interpretation: '',
     feasible: false,
-    reason: 'That is beyond what your character can do. Describe a physical action using what is around you.',
+    reason: t('gm.meta', {}, lang),
     on_success: [],
     on_failure: [],
     narration: { success: '', failure: '' },

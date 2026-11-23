@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as E from '@rpg/shared';
-import type { CheckedPlan, CheckResult, EncAction, EncResult, Encounter, EventKind, Foe, Fx, GameEvent, GameState, TalkContext, TalkOutcome } from '@rpg/shared';
+import type { CheckedPlan, CheckResult, EncAction, EncResult, Encounter, EventKind, Foe, Fx, GameEvent, GameState, Lang, TalkContext, TalkOutcome } from '@rpg/shared';
+import { enemyName, getLang, joinAnd, mapName, npcGreeting, npcName, setLang, t } from '@rpg/shared';
 import * as api from './api.ts';
 import { bus } from './game/bus.ts';
 import { setSoundEnabled, sfx } from './sfx.ts';
@@ -9,7 +10,7 @@ export type Panel = null | 'inventory' | 'quests' | 'character' | 'menu' | 'shop
 export type Mode = 'title' | 'explore' | 'dialogue' | 'encounter';
 export interface Line { from: 'player' | 'npc' | 'system'; text: string; kind?: EventKind }
 export interface Toast { id: number; kind: EventKind; text: string }
-export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; confirmImprov: boolean }
+export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; confirmImprov: boolean; lang: Lang }
 export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[] }
 export interface EncUi { enc: Encounter; log: Line[]; busy: boolean; rewards: GameEvent[]; intro: string }
 export type Tool = null | { kind: 'throw'; item: string } | { kind: 'target'; prop: string; verb: string };
@@ -21,7 +22,20 @@ export interface ImprovUi {
 export interface EncEnd { outcome: string; units: { id: string; gone?: string; x: number; y: number; npcId?: string }[] }
 
 const SAVE_PREFIX = 'thornvale-save-';
-const loadSettings = (): Settings => ({ tone: 'classic', rating: 'family', sound: true, confirmImprov: true, ...JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}') });
+function loadSettings(): Settings {
+  let saved: Partial<Settings> = {};
+  try { saved = JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}'); } catch { /* corrupt or blocked storage: use defaults */ }
+  const lang: Lang = navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  return { tone: 'classic', rating: 'family', sound: true, confirmImprov: true, lang, ...saved };
+}
+
+/** Sets the shared translator's language and the page direction (Arabic is right-to-left). */
+export function applyLang(lang: Lang) {
+  setLang(lang);
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.title = lang === 'ar' ? 'ثورنفيل — لعبة أدوار بالذكاء الاصطناعي' : 'Thornvale — an AI-powered RPG';
+}
 
 interface Store {
   game: GameState | null;
@@ -93,7 +107,7 @@ export function odds(mod: number, dc: number, adv: boolean) {
 function buildCtx(g: GameState, npcId: string, message: string, s: Settings): TalkContext {
   const ns = g.npcs[npcId];
   return {
-    npcId, message, tone: s.tone, rating: s.rating,
+    npcId, message, tone: s.tone, rating: s.rating, lang: s.lang,
     roll: { d20: 0, mod: E.checkModifier(g, npcId), total: 0 },
     player: { name: g.player.name, level: g.player.level, hp: g.player.hp, maxHp: g.player.maxHp, gold: g.player.gold, inventory: Object.entries(g.player.inventory).map(([id, n]) => `${n}x ${id}`) },
     npc: { relationship: ns.relationship, memory: ns.memory, history: ns.history, prices: ns.prices },
@@ -143,7 +157,7 @@ export const useGame = create<Store>((set, get) => {
       rewards = f.events;
       setTimeout(() => sfx(f.events.some((e) => e.kind === 'level') ? 'level' : 'win'), 400);
       if (r.enc.units.some((u) => u.boss && u.gone === 'dead')) {
-        api.narrate('boss_defeated', `${game.player.name} destroys the Hollow King in the crypt. Elder Maren awaits news.`, get().settings.tone).then((text) => {
+        api.narrate('boss_defeated', t('narr.boss', { hero: game.player.name }), get().settings.tone).then((text) => {
           const c = get().enc;
           if (text && c) set({ enc: { ...c, intro: text } });
         });
@@ -162,7 +176,7 @@ export const useGame = create<Store>((set, get) => {
 
   return {
     game: null, loadSeq: 0, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false,
-    settings: loadSettings(),
+    settings: (() => { const s = loadSettings(); applyLang(s.lang); return s; })(),
     ai: { mode: 'offline', model: null },
 
     async init() {
@@ -171,7 +185,7 @@ export const useGame = create<Store>((set, get) => {
     },
 
     newGame(name) {
-      const game = E.newGame(name.trim().slice(0, 20) || 'Hero');
+      const game = E.newGame(name.trim().slice(0, 20) || t('hero.default'));
       set({ game, mode: 'explore', panel: 'help', dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
       autosave();
     },
@@ -182,7 +196,7 @@ export const useGame = create<Store>((set, get) => {
       try {
         const game = E.migrate(JSON.parse(raw));
         set({ game, loadSeq: get().loadSeq + 1, mode: 'explore', panel: null, dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
-        get().toast([{ kind: 'info', text: 'Game loaded.' }]);
+        get().toast([{ kind: 'info', text: t('game.loaded') }]);
         return true;
       } catch { return false; }
     },
@@ -191,8 +205,9 @@ export const useGame = create<Store>((set, get) => {
       const g = get().game;
       if (!g) return;
       localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(g));
-      localStorage.setItem(`${SAVE_PREFIX}${slot}-meta`, `${g.player.name} · Lv ${g.player.level} · ${E.MAPS[g.player.map].name} · ${new Date().toLocaleString()}`);
-      if (slot !== 'auto') get().toast([{ kind: 'info', text: `Saved to slot ${slot}.` }]);
+      const date = new Date().toLocaleString(getLang() === 'ar' ? 'ar-u-nu-latn' : undefined);
+      localStorage.setItem(`${SAVE_PREFIX}${slot}-meta`, t('save.meta', { name: g.player.name, level: g.player.level, map: mapName(g.player.map), date }));
+      if (slot !== 'auto') get().toast([{ kind: 'info', text: t('game.saved', { slot }) }]);
     },
 
     saves() {
@@ -203,8 +218,9 @@ export const useGame = create<Store>((set, get) => {
 
     setSettings(s) {
       const settings = { ...get().settings, ...s };
-      localStorage.setItem('thornvale-settings', JSON.stringify(settings));
+      try { localStorage.setItem('thornvale-settings', JSON.stringify(settings)); } catch { /* storage blocked: keep settings for this session */ }
       setSoundEnabled(settings.sound);
+      if (settings.lang !== get().settings.lang) applyLang(settings.lang);
       set({ settings });
     },
 
@@ -237,9 +253,9 @@ export const useGame = create<Store>((set, get) => {
       const npc = E.NPCS[npcId];
       const ns = g.npcs[npcId];
       const lines: Line[] = ns.history.slice(-6).map((h) => ({ ...h }));
-      if (lines.length) lines.push({ from: 'system', text: `${npc.name} remembers you.`, kind: 'info' });
-      lines.push({ from: 'npc', text: ns.history.length ? (ns.relationship >= 3 ? 'Good to see you again, friend.' : ns.relationship <= -3 ? 'You again...' : 'Back again?') : npc.greeting });
-      const suggestions = [npc.givesQuests ? 'Do you need any help?' : 'What do you want?', npc.shop ? 'What do you sell?' : 'Any rumors around here?', 'Tell me about yourself.'];
+      if (lines.length) lines.push({ from: 'system', text: t('dlg.remembers', { npc: npcName(npcId) }), kind: 'info' });
+      lines.push({ from: 'npc', text: ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again') : npcGreeting(npcId) });
+      const suggestions = [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
       set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions }, panel: null, improv: null, propMenu: null });
       sfx('blip');
     },
@@ -280,7 +296,7 @@ export const useGame = create<Store>((set, get) => {
           }, 1400);
         }
       } catch (e: any) {
-        upd((cur) => ({ ...cur, streaming: false, lines: [...cur.lines.slice(0, -1), ...(reply ? [{ from: 'npc' as const, text: cleanReply(reply) }] : []), { from: 'system', text: e?.message ?? 'Connection error', kind: 'warn' }] }));
+        upd((cur) => ({ ...cur, streaming: false, lines: [...cur.lines.slice(0, -1), ...(reply ? [{ from: 'npc' as const, text: cleanReply(reply) }] : []), { from: 'system', text: e?.message ?? t('net.connection'), kind: 'warn' }] }));
       }
     },
 
@@ -326,8 +342,8 @@ export const useGame = create<Store>((set, get) => {
       playFx(r.fx);
       if (dur) setTimeout(() => { const c = get().enc; if (c) set({ enc: { ...c, busy: false } }); }, dur);
       sfx('hurt');
-      const names = [...new Set(foes.map((f) => E.ENEMIES[f.enemyId].name))].join(' and ');
-      api.narrate('battle_start', `${names} confront ${g.player.name} in ${E.MAPS[g.player.map].name}. The fight happens right here among the scenery.`, get().settings.tone).then((text) => {
+      const names = joinAnd([...new Set(foes.map((f) => enemyName(f.enemyId)))]);
+      api.narrate('battle_start', t('narr.battle', { names, hero: g.player.name, map: mapName(g.player.map) }), get().settings.tone).then((text) => {
         const c = get().enc;
         if (text && c && c.enc === r.enc) set({ enc: { ...c, intro: text } });
         else if (text && c) set({ enc: { ...c, intro: c.intro || text } });
@@ -347,21 +363,21 @@ export const useGame = create<Store>((set, get) => {
       const cur = get().enc;
       const g = get().game!;
       if (!cur || !encReady() || !text.trim()) return;
-      if (cur.enc.acted) return get().toast([{ kind: 'warn', text: 'You already used your action this turn.' }]);
-      const t = cur.enc.units.find((u) => u.id === targetId);
-      if (!t?.enemyId) return;
-      set({ enc: { ...cur, busy: true, log: [...cur.log, { from: 'player', text: `"${text.trim()}"` }] } });
+      if (cur.enc.acted) return get().toast([{ kind: 'warn', text: t('enc.actionUsed') }]);
+      const foe = cur.enc.units.find((u) => u.id === targetId);
+      if (!foe?.enemyId) return;
+      set({ enc: { ...cur, busy: true, log: [...cur.log, { from: 'player', text: getLang() === 'ar' ? `«${text.trim()}»` : `"${text.trim()}"` }] } });
       try {
-        const res = await api.battleTalk({ enemyId: t.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
+        const res = await api.battleTalk({ enemyId: foe.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
         const c = get().enc!;
         set({ enc: { ...c, busy: false } });
         const r = E.spendAction(get().game!, c.enc, (ctx) => E.applyTalk(ctx, targetId, res.outcome as TalkOutcome, res.success));
-        const extra: Line[] = [{ from: 'npc', text: `${t.name}: ${cleanReply(res.reply)}` }];
-        if (res.dc < 99) extra.push({ from: 'system', text: `Speech check: ${res.roll} vs DC ${res.dc} — ${res.success ? 'success' : 'failure'}`, kind: 'check' });
+        const extra: Line[] = [{ from: 'npc', text: `${foe.name}: ${cleanReply(res.reply)}` }];
+        if (res.dc < 99) extra.push({ from: 'system', text: t('enc.speechCheck', { roll: res.roll, dc: res.dc, result: t(res.success ? 'check.success' : 'check.failure') }), kind: 'check' });
         afterEnc(r, extra);
       } catch (e: any) {
         const c = get().enc!;
-        set({ enc: { ...c, busy: false, log: [...c.log, { from: 'system', text: e?.message ?? 'error', kind: 'warn' }] } });
+        set({ enc: { ...c, busy: false, log: [...c.log, { from: 'system', text: e?.message ?? t('net.connection'), kind: 'warn' }] } });
       }
     },
 
@@ -388,8 +404,8 @@ export const useGame = create<Store>((set, get) => {
       const g = get().game;
       if (!g || !text.trim()) return;
       const e = get().enc?.enc ?? null;
-      if (e && !encReady()) return get().toast([{ kind: 'warn', text: 'Wait for your turn.' }]);
-      if (e?.acted) return get().toast([{ kind: 'warn', text: 'You already used your action this turn.' }]);
+      if (e && !encReady()) return get().toast([{ kind: 'warn', text: t('enc.waitTurn') }]);
+      if (e?.acted) return get().toast([{ kind: 'warn', text: t('enc.actionUsed') }]);
       const upd = (p: Partial<ImprovUi>) => { const im = get().improv; if (im) set({ improv: { ...im, ...p } }); };
       upd({ phase: 'thinking', text: text.trim(), error: undefined });
       try {
@@ -398,7 +414,7 @@ export const useGame = create<Store>((set, get) => {
         upd({ phase: 'plan', id: res.id, plan });
         if (!get().settings.confirmImprov && plan.feasible) await get().improvConfirm();
       } catch (err: any) {
-        upd({ phase: 'input', error: err?.message ?? 'The GM is unavailable.' });
+        upd({ phase: 'input', error: err?.message ?? t('gm.unavailable') });
       }
     },
 
@@ -413,7 +429,7 @@ export const useGame = create<Store>((set, get) => {
         if (check && !check.success && (get().game!.inspiration ?? 0) > 0) { set({ improv: { ...get().improv!, phase: 'rolled' } }); return; }
         get().improvApply();
       } catch (err: any) {
-        set({ improv: { ...get().improv!, phase: 'plan', error: err?.message ?? 'Roll failed.' } });
+        set({ improv: { ...get().improv!, phase: 'plan', error: err?.message ?? t('gm.rollFailed') } });
       }
     },
 
@@ -422,7 +438,7 @@ export const useGame = create<Store>((set, get) => {
       const g = get().game;
       if (!im?.plan || !im.id || im.phase !== 'rolled' || !g?.inspiration) return;
       set({ game: { ...g, inspiration: 0 }, improv: { ...im, phase: 'rolling', rerolled: true } });
-      get().toast([{ kind: 'info', text: 'You spend Inspiration and reroll!' }]);
+      get().toast([{ kind: 'info', text: t('gm.reroll') }]);
       try {
         const dice = (await api.gmRoll(im.id)).dice;
         set({ improv: { ...get().improv!, dice, check: E.rollCheck(get().game!, im.plan, dice) } });
@@ -436,11 +452,11 @@ export const useGame = create<Store>((set, get) => {
       if (!im?.plan || !g) return;
       const e = get().enc;
       const r = E.resolvePlan(g, e?.enc ?? null, im.plan, im.dice ?? [10, 10]);
-      const narration = r.narration || (r.check && !r.check.success ? 'It doesn\'t work out.' : '');
+      const narration = r.narration || (r.check && !r.check.success ? t('gm.noLuck') : '');
       set({ improv: { ...im, phase: 'done', check: r.check, narration } });
       if (r.check?.success !== false) sfx('quest');
       if (e && r.enc) {
-        afterEnc({ ...r, enc: r.enc }, [{ from: 'player', text: `Improvise: ${im.text}` }, ...(narration ? [{ from: 'npc' as const, text: narration }] : [])]);
+        afterEnc({ ...r, enc: r.enc }, [{ from: 'player', text: t('gm.improviseLine', { text: im.text }) }, ...(narration ? [{ from: 'npc' as const, text: narration }] : [])]);
         return;
       }
       let game = r.state;

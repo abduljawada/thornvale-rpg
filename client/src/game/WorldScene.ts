@@ -5,6 +5,9 @@ import { useGame, type EncEnd, type Tool } from '../store.ts';
 import { bus } from './bus.ts';
 import { ensureTextures, TILE, tileKey } from './textures.ts';
 
+/** Canvas text font: Arabic needs a font with Arabic glyphs; English keeps the pixel-ish monospace look. */
+const FONT = () => (E.isRtl() ? "'Noto Kufi Arabic', sans-serif" : 'monospace');
+
 interface Mob {
   spr: Phaser.GameObjects.Sprite;
   spawnId: string;
@@ -81,7 +84,7 @@ export class WorldScene extends Phaser.Scene {
     for (const n of Object.values(NPCS)) {
       if (n.map !== this.mapId || g.npcs[n.id]?.defeated) continue;
       const spr = this.add.sprite(center(n.x), center(n.y), `char:${n.id}:0`).setDepth(10 + n.y);
-      const label = this.add.text(spr.x, spr.y - 24, n.name, { fontFamily: 'monospace', fontSize: '10px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(200).setResolution(2);
+      const label = this.add.text(spr.x, spr.y - 24, E.npcName(n.id), { fontFamily: FONT(), fontSize: '10px', color: '#fff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(200).setResolution(2);
       const marker = this.add.text(spr.x, spr.y - 38, '', { fontFamily: 'monospace', fontSize: '16px', color: '#ffd23f', stroke: '#000', strokeThickness: 4, fontStyle: 'bold' }).setOrigin(0.5).setDepth(201).setResolution(2);
       this.tweens.add({ targets: marker, y: marker.y - 4, yoyo: true, repeat: -1, duration: 500 });
       this.npcs.push({ id: n.id, spr, marker, label });
@@ -95,7 +98,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.player = this.add.sprite(center(g.player.x), center(g.player.y), 'char:player:0').setDepth(10 + g.player.y);
-    this.prompt = this.add.text(0, 0, '[E] Talk', { fontFamily: 'monospace', fontSize: '10px', color: '#ffd23f', backgroundColor: '#000a', padding: { x: 3, y: 1 } }).setOrigin(0.5).setDepth(300).setVisible(false).setResolution(2);
+    this.prompt = this.add.text(0, 0, E.t('world.talk'), { fontFamily: FONT(), fontSize: '10px', color: '#ffd23f', backgroundColor: '#000a', padding: { x: 3, y: 1 } }).setOrigin(0.5).setDepth(300).setVisible(false).setResolution(2);
 
     const cam = this.cameras.main;
     cam.setBounds(0, 0, m.width * TILE, m.height * TILE);
@@ -214,7 +217,7 @@ export class WorldScene extends Phaser.Scene {
     const u = E.unitAt(e.enc, tx, ty);
     if (u && u.side === 'enemy') {
       if (E.cheb(u.x, u.y, me.x, me.y) <= 1) st.encAct({ type: 'attack', target: u.id });
-      else st.toast([{ kind: 'info', text: `${u.name} is out of reach. Move next to it first.` }]);
+      else st.toast([{ kind: 'info', text: E.t('world.outOfReach', { name: u.name }) }]);
       return;
     }
     const prop = E.propAt(this.world, tx, ty);
@@ -293,7 +296,7 @@ export class WorldScene extends Phaser.Scene {
   private wait(ms: number): Promise<void> { return new Promise((ok) => this.time.delayedCall(ms, () => ok())); }
 
   private float(x: number, y: number, text: string, color: string, big = false): void {
-    const t = this.add.text(x, y - 18, text, { fontFamily: 'monospace', fontSize: big ? '16px' : '12px', color, stroke: '#000', strokeThickness: 3, fontStyle: 'bold' }).setOrigin(0.5).setDepth(400).setResolution(2);
+    const t = this.add.text(x, y - 18, text, { fontFamily: FONT(), fontSize: big ? '16px' : '12px', color, stroke: '#000', strokeThickness: 3, fontStyle: 'bold' }).setOrigin(0.5).setDepth(400).setResolution(2);
     this.tweens.add({ targets: t, y: t.y - 22, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 
@@ -316,7 +319,7 @@ export class WorldScene extends Phaser.Scene {
           await this.wait(180);
           spr.clearTint();
           break;
-        case 'miss': this.float(spr.x, spr.y, 'miss', '#cccccc'); await this.wait(180); break;
+        case 'miss': this.float(spr.x, spr.y, E.t('world.miss'), '#cccccc'); await this.wait(180); break;
         case 'heal': this.float(spr.x, spr.y, `+${f.amount}`, '#7dff7a'); await this.wait(150); break;
         case 'die': case 'flee':
           if (spr !== this.player) await this.tween({ targets: spr, alpha: 0, duration: 300 });
@@ -436,7 +439,7 @@ export class WorldScene extends Phaser.Scene {
     }
     const use = Phaser.Input.Keyboard.JustDown(k.E) || Phaser.Input.Keyboard.JustDown(k.SPACE);
     if (nearest) {
-      this.prompt.setText('[E] Talk').setPosition(nearest.spr.x, nearest.spr.y + 24).setVisible(true);
+      this.prompt.setText(E.t('world.talk')).setPosition(nearest.spr.x, nearest.spr.y + 24).setVisible(true);
       if (use) { st.openDialogue(nearest.id); return; }
     } else {
       const prop = Object.entries(this.world.props).filter(([, pr]) => E.propState(pr).verbs.length && E.cheb(pr.x, pr.y, tx, ty) <= (E.PROP_KINDS[pr.kind].reach ?? 1))
@@ -444,7 +447,7 @@ export class WorldScene extends Phaser.Scene {
       this.promptProp = prop?.[0] ?? null;
       this.prompt.setVisible(!!prop);
       if (prop) {
-        this.prompt.setText(`[E] ${E.PROP_KINDS[prop[1].kind].name}`).setPosition(center(prop[1].x), center(prop[1].y) + 20);
+        this.prompt.setText(`[E] ${E.propName(prop[1].kind)}`).setPosition(center(prop[1].x), center(prop[1].y) + 20);
         if (use) { st.openPropMenu(prop[0]); return; }
       }
     }

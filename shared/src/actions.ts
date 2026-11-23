@@ -49,6 +49,8 @@ export interface TalkContext {
   npcId: string;
   message: string;
   tone: string;
+  /** "en" or "ar": the language the NPC must answer in. */
+  lang?: string;
   rating: string;
   roll: Roll;
   player: { name: string; level: number; hp: number; maxHp: number; gold: number; inventory: string[] };

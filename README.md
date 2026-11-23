@@ -11,6 +11,7 @@ A top-down pixel-art browser RPG. NPCs are driven by an LLM: you can talk to the
 - Inventory, equipment, shops with AI haggling (prices are clamped to server-side minimums), leveling, an inn
 - Save/load (3 slots plus autosave), story-tone, content-rating and sound settings
 - **Mock AI mode** when no API key is set, so the game is fully playable offline
+- **English and Arabic** (العربية): pick the language on the title screen or in Settings
 
 ## Run
 ```bash
@@ -20,13 +21,21 @@ npm run dev            # server :8787, client http://localhost:5173
 ```
 Production: `npm run build && npm start`, then open http://localhost:8787.
 
+## Languages
+The game is fully playable in English or Arabic. Arabic switches the layout to right-to-left and uses the bundled Noto Kufi Arabic font, so it works offline. The AI characters, narrator and Game Master answer in Arabic, and the offline mock AI understands Arabic keywords.
+
+- Messages live in `shared/src/i18n/en.ts` and `ar.ts` (same keys; a test checks they match). Names and descriptions of items, enemies, characters, places and objects are in `shared/src/i18n/names.ts`.
+- Use `t('key', { param })` for any player-facing text, and `itemName(id)`, `npcName(id)` and the other name helpers instead of reading `.name` from `data.ts`, which stays English for the AI prompts and tests.
+- AI prompts stay in English. When the player picks Arabic, `langRule()` in `server/src/prompts.ts` adds an instruction to answer in Arabic, plus an English-to-Arabic name glossary.
+- Saves store ids, so they load in either language. Log lines and AI-generated quests keep the language they were written in.
+
 ## Checks
 ```bash
 npm test && npm run typecheck && npm run lint
 ```
 
 ## Layout
-- `shared/`: game data, maps, Zod action schemas, and the rules engine and combat (pure and tested)
+- `shared/`: game data, maps, Zod action schemas, the rules engine and combat (pure and tested), and translations (`i18n/`)
 - `server/`: Express API, OpenAI calls (the key stays server-side), prompts, stream parsing, mock AI
 - `client/`: Vite + React HUD/dialogue/menus, Phaser world and battle scenes, procedurally drawn pixel art
 - `tools/genmaps.py`: generates `shared/src/maps.generated.ts`

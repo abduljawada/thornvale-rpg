@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as E from '@rpg/shared';
+import { t } from '@rpg/shared';
 import type { GameState, GmOp } from '@rpg/shared';
 import { odds, useGame } from '../store.ts';
 import { Bar } from './Hud.tsx';
@@ -25,82 +26,83 @@ export function EncounterUi() {
   const throwables = Object.entries(p.inventory).filter(([id, n]) => n > 0 && E.ITEMS[id]?.thrown);
   const back = () => setMenu('main');
   const tool = s.tool;
-  const hint = !mine ? (enc.over ? '' : busy ? '…' : `${cur?.name ?? 'Enemy'} is acting…`)
-    : tool?.kind === 'throw' ? `Click a tile within ${E.THROW_RANGE} to throw the ${E.ITEMS[tool.item].name.toLowerCase()}. [Esc] cancel`
-    : tool?.kind === 'target' ? `Click where it should go (${E.VERB_NAMES[tool.verb] ?? tool.verb}). [Esc] cancel`
-    : 'Click a blue tile to move, an adjacent enemy to attack, or an object to use it.';
+  const state = (used: boolean) => t(used ? 'ui.enc.used' : 'ui.enc.readyState');
+  const hint = !mine ? (enc.over ? '' : busy ? '…' : t('ui.enc.acting', { name: cur?.name ?? t('ui.enc.enemy') }))
+    : tool?.kind === 'throw' ? t('ui.enc.hintThrow', { range: E.THROW_RANGE, item: E.itemDef(tool.item) })
+    : tool?.kind === 'target' ? t('ui.enc.hintTarget', { verb: E.verbName(tool.verb) })
+    : t('ui.enc.hint');
   return (
     <>
       <div className="enc-top">
         <div className="panel init">
-          <small>Round {enc.round}</small>
+          <small>{t('ui.enc.round', { n: enc.round })}</small>
           {enc.order.map((id) => enc.units.find((u) => u.id === id)!).filter((u) => u && E.alive(u)).map((u) => (
-            <span key={u.id} className={`${u.id === cur?.id ? 'cur' : ''} ${u.side}`}>{u.id === E.PLAYER ? 'You' : u.name}{u.side === 'enemy' ? ` ${u.hp}/${u.maxHp}` : ''}</span>
+            <span key={u.id} className={`${u.id === cur?.id ? 'cur' : ''} ${u.side}`}>{u.id === E.PLAYER ? t('ui.enc.you') : u.name}{u.side === 'enemy' ? <> <bdi>{u.hp}/{u.maxHp}</bdi></> : ''}</span>
           ))}
         </div>
-        {intro && <div className="panel narration">{intro}</div>}
+        {intro && <div className="panel narration" dir="auto">{intro}</div>}
       </div>
       <div className="enc-bar">
         <div className="enc-row">
           <div className="panel enc-hero">
-            <b>{p.name}</b> <small>Lv {p.level}</small> {(s.game.inspiration ?? 0) > 0 && <span className="insp" title="Spend to reroll a failed Improvise check">★ Inspired</span>}
-            <Bar value={p.hp} max={p.maxHp} color="#e0445a" label="HP" />
-            <Bar value={p.mp} max={p.maxMp} color="#4a8de0" label="MP" />
-            <div className="enc-hint">Move {enc.moveLeft} · Action {enc.acted ? 'used' : 'ready'} · Free {enc.interacted ? 'used' : 'ready'}</div>
-            {Object.keys(me.statuses).length > 0 && <div className="enc-hint">{Object.entries(me.statuses).map(([k, v]) => `${k} (${v})`).join(', ')}</div>}
+            <b><bdi>{p.name}</bdi></b> <small>{t('ui.lv', { level: p.level })}</small> {(s.game.inspiration ?? 0) > 0 && <span className="insp" title={t('ui.inspiredTip')}>{t('ui.inspired')}</span>}
+            <Bar value={p.hp} max={p.maxHp} color="#e0445a" label={t('ui.hp')} />
+            <Bar value={p.mp} max={p.maxMp} color="#4a8de0" label={t('ui.mp')} />
+            <div className="enc-hint">{t('ui.enc.status', { move: enc.moveLeft, action: state(enc.acted), free: state(enc.interacted) })}</div>
+            {Object.keys(me.statuses).length > 0 && <div className="enc-hint">{Object.entries(me.statuses).map(([k, v]) => `${E.statusName(k)} (${v})`).join(E.getLang() === 'ar' ? '، ' : ', ')}</div>}
           </div>
           <div className="panel enc-log" ref={logRef}>
-            {log.map((l, i) => <div key={i} className={`line ${l.from} ${l.kind ?? ''}`}>{l.text}</div>)}
+            {log.map((l, i) => <div key={i} className={`line ${l.from} ${l.kind ?? ''}`} dir="auto">{l.text}</div>)}
           </div>
         </div>
         <div className="panel">
           {enc.over ? (
             <div className="result">
-              <h3>{enc.over === 'win' ? 'Victory!' : enc.over === 'lose' ? 'Defeated…' : 'Escaped'}</h3>
+              <h3>{t(enc.over === 'win' ? 'ui.enc.victory' : enc.over === 'lose' ? 'ui.enc.defeated' : 'ui.enc.escaped')}</h3>
               {rewards.map((r, i) => <div key={i} className={`line system ${r.kind}`}>{r.text}</div>)}
-              <button className="primary" autoFocus onClick={s.endEncounter}>Continue</button>
+              <button className="primary" autoFocus onClick={s.endEncounter}>{t('ui.continueBtn')}</button>
             </div>
           ) : menu === 'main' ? (
             <>
               <div className="enc-hint">{hint}</div>
               <div className="enc-actions">
-                <button disabled={!mine || enc.acted || !adj.length} onClick={() => s.encAct({ type: 'attack', target: adj[0].id })}>Attack{adj.length ? '' : ' (not adjacent)'}</button>
-                <button disabled={!mine || enc.acted} onClick={() => setMenu('skill')}>Skills</button>
-                <button disabled={!mine || enc.acted} onClick={() => setMenu('item')}>Items</button>
-                <button disabled={!mine || enc.acted || !throwables.length} className={tool?.kind === 'throw' ? 'on' : ''} onClick={() => setMenu('throw')}>Throw</button>
-                <button disabled={!mine || enc.acted} className="primary" onClick={() => s.openImprov()}>[F] Improvise</button>
-                <button disabled={!mine || enc.acted || !nearest} onClick={() => setMenu('talk')}>Talk</button>
-                <button disabled={!mine || enc.acted || enc.boss} onClick={() => s.encAct({ type: 'flee' })}>{enc.boss ? 'Flee (sealed)' : 'Flee'}</button>
-                <button disabled={!mine} onClick={() => s.encAct({ type: 'end' })}>End turn</button>
+                <button disabled={!mine || enc.acted || !adj.length} onClick={() => s.encAct({ type: 'attack', target: adj[0].id })}>{t('ui.enc.attack')}{adj.length ? '' : t('ui.enc.notAdjacent')}</button>
+                <button disabled={!mine || enc.acted} onClick={() => setMenu('skill')}>{t('ui.enc.skills')}</button>
+                <button disabled={!mine || enc.acted} onClick={() => setMenu('item')}>{t('ui.enc.items')}</button>
+                <button disabled={!mine || enc.acted || !throwables.length} className={tool?.kind === 'throw' ? 'on' : ''} onClick={() => setMenu('throw')}>{t('ui.enc.throw')}</button>
+                <button disabled={!mine || enc.acted} className="primary" onClick={() => s.openImprov()}>{t('ui.key.improvise')}</button>
+                <button disabled={!mine || enc.acted || !nearest} onClick={() => setMenu('talk')}>{t('ui.enc.talk')}</button>
+                <button disabled={!mine || enc.acted || enc.boss} onClick={() => s.encAct({ type: 'flee' })}>{t(enc.boss ? 'ui.enc.fleeSealed' : 'ui.enc.flee')}</button>
+                <button disabled={!mine} onClick={() => s.encAct({ type: 'end' })}>{t('ui.enc.endTurn')}</button>
               </div>
             </>
           ) : menu === 'skill' ? (
             <div className="enc-actions">
               {(Object.keys(E.SKILLS_DEF) as (keyof typeof E.SKILLS_DEF)[]).map((k) => (
                 <button key={k} disabled={!mine || p.mp < E.SKILLS_DEF[k].mp || (k === 'power' && !adj.length)} onClick={() => { s.encAct({ type: 'skill', skill: k, target: adj[0]?.id }); back(); }}>
-                  {E.SKILLS_DEF[k].name} <small>{E.SKILLS_DEF[k].mp} MP · {E.SKILLS_DEF[k].desc}</small>
+                  {E.skillName(k)} <small>{t('ui.mp.cost', { n: E.SKILLS_DEF[k].mp })} · {E.skillDesc(k)}</small>
                 </button>
               ))}
-              <button onClick={back}>Back</button>
+              <button onClick={back}>{t('ui.back')}</button>
             </div>
           ) : menu === 'item' ? (
             <div className="enc-actions">
-              {consumables.length === 0 && <span className="muted">No usable items.</span>}
-              {consumables.map(([id, n]) => <button key={id} disabled={!mine} onClick={() => { s.encAct({ type: 'item', item: id }); back(); }}>{E.ITEMS[id].name} ×{n}</button>)}
-              <button onClick={back}>Back</button>
+              {consumables.length === 0 && <span className="muted">{t('ui.enc.noItems')}</span>}
+              {consumables.map(([id, n]) => <button key={id} disabled={!mine} onClick={() => { s.encAct({ type: 'item', item: id }); back(); }}>{E.itemName(id)} ×{n}</button>)}
+              <button onClick={back}>{t('ui.back')}</button>
             </div>
           ) : menu === 'throw' ? (
             <div className="enc-actions">
-              {throwables.map(([id, n]) => <button key={id} disabled={!mine} onClick={() => { s.setTool({ kind: 'throw', item: id }); back(); }}>{E.ITEMS[id].name} ×{n} <small>{E.ITEMS[id].tags?.join(', ')}</small></button>)}
-              <button onClick={back}>Back</button>
+              {throwables.map(([id, n]) => <button key={id} disabled={!mine} onClick={() => { s.setTool({ kind: 'throw', item: id }); back(); }}>{E.itemName(id)} ×{n} <small>{E.ITEMS[id].tags?.map((x) => E.tagName(x)).join(E.getLang() === 'ar' ? '، ' : ', ')}</small></button>)}
+              <button onClick={back}>{t('ui.back')}</button>
             </div>
           ) : (
             <form className="talk" onSubmit={(e) => { e.preventDefault(); if (text.trim() && nearest) { s.encTalk(nearest.id, text); setText(''); back(); } }}>
-              <div className="muted">Bargain, threaten, taunt {nearest?.name}… Uses your action.</div>
-              <input autoFocus value={text} maxLength={200} placeholder={`Say something to ${nearest?.name}…`} onChange={(e) => setText(e.target.value)} />
+              <div className="muted">{t('ui.enc.talkHint', { name: nearest?.name })}</div>
+              <input autoFocus value={text} maxLength={200} dir="auto" placeholder={t('ui.enc.talkPlaceholder', { name: nearest?.name })} onChange={(e) => setText(e.target.value)} />
               <div className="enc-actions">
-                <button className="primary" disabled={!mine || !text.trim()}>Say</button>
-                <button type="button" onClick={back}>Back</button>
+                <button className="primary" disabled={!mine || !text.trim()}>{t('ui.say')}</button>
+                <button type="button" onClick={back}>{t('ui.back')}</button>
               </div>
             </form>
           )}
@@ -123,21 +125,22 @@ export function PropMenu() {
   const reach = def.reach ?? 1;
   const inReach = E.cheb(pr.x, pr.y, pos.x, pos.y) <= reach;
   const busy = mode === 'encounter' && (!enc || enc.busy || E.current(enc.enc)?.id !== E.PLAYER);
+  const sep = E.getLang() === 'ar' ? '، ' : ', ';
   return (
     <div className="improv">
       <div className="panel">
-        <b>{def.name}</b> <small className="muted">({pr.state})</small>
-        <div className="muted">{def.desc} {st.tags.length > 0 && <small>[{st.tags.join(', ')}]</small>}</div>
-        {!inReach && <div className="enc-hint">Out of reach — get within {reach} tile{reach > 1 ? 's' : ''}.</div>}
+        <b>{E.propName(pr.kind)}</b> <small className="muted">({E.propStateName(pr.state)})</small>
+        <div className="muted">{E.propDesc(pr.kind)} {st.tags.length > 0 && <small>[{st.tags.map((x) => E.tagName(x)).join(sep)}]</small>}</div>
+        {!inReach && <div className="enc-hint">{t('ui.prop.outOfReach', { n: reach })}</div>}
         <div className="enc-actions">
           {st.verbs.map((v) => (
             <button key={v} disabled={!inReach || busy || (mode === 'encounter' && (E.FREE_VERBS.has(v) ? enc!.enc.interacted : enc!.enc.acted))}
               onClick={() => (E.VERB_TARGET[v] ? setTool({ kind: 'target', prop: propMenu, verb: v }) : interact(propMenu, v))}>
-              {E.VERB_NAMES[v] ?? v}{mode === 'encounter' && E.FREE_VERBS.has(v) ? ' (free)' : ''}
+              {E.verbName(v)}{mode === 'encounter' && E.FREE_VERBS.has(v) ? t('ui.prop.free') : ''}
             </button>
           ))}
-          <button onClick={() => openImprov(`Using the ${def.name.toLowerCase()}, I `)}>Improvise…</button>
-          <button onClick={() => openPropMenu(null)}>Close</button>
+          <button onClick={() => openImprov(t('ui.prop.improvisePrefix', { prop: E.propName(pr.kind).toLowerCase() }))}>{t('ui.prop.improvise')}</button>
+          <button onClick={() => openPropMenu(null)}>{t('ui.close')}</button>
         </div>
       </div>
     </div>
@@ -146,20 +149,23 @@ export function PropMenu() {
 
 function unitName(game: GameState, id: string) {
   const enc = useGame.getState().enc?.enc;
-  if (id === E.PLAYER) return 'you';
+  if (id === E.PLAYER) return t('gm.you');
   return enc?.units.find((u) => u.id === id)?.name ?? id;
 }
 
 export function describeOp(game: GameState, op: GmOp): string {
   const w = E.viewWorld(game, game.player.map);
   switch (op.op) {
-    case 'move': return `Move to (${op.x}, ${op.y})`;
-    case 'interact': return `${E.VERB_NAMES[op.verb] ?? op.verb} the ${(E.PROP_KINDS[w.props[op.prop]?.kind]?.name ?? op.prop).toLowerCase()}`;
-    case 'throw': return `Throw the ${(E.ITEMS[op.item]?.name ?? op.item).toLowerCase()} at (${op.x}, ${op.y})`;
-    case 'push': return `Shove ${unitName(game, op.target)} ${op.dist} tile${op.dist > 1 ? 's' : ''}`;
-    case 'attack': return `Improvised strike on ${unitName(game, op.target)}${op.bonus ? ` (+${op.bonus} dmg)` : ''}`;
-    case 'status': return `${unitName(game, op.target)}: ${op.status} for ${op.turns} turn${op.turns > 1 ? 's' : ''}`;
-    case 'morale': return `Shake ${unitName(game, op.target)}'s nerve`;
+    case 'move': return t('gm.op.move', { x: op.x, y: op.y });
+    case 'interact': {
+      const kind = w.props[op.prop]?.kind;
+      return t('gm.op.interact', { verb: E.verbName(op.verb), prop: (kind ? E.propName(kind) : op.prop).toLowerCase() });
+    }
+    case 'throw': return t('gm.op.throw', { item: E.itemDef(op.item), x: op.x, y: op.y });
+    case 'push': return t('gm.op.push', { target: unitName(game, op.target), n: op.dist });
+    case 'attack': return op.bonus ? t('gm.op.attackBonus', { target: unitName(game, op.target), bonus: op.bonus }) : t('gm.op.attack', { target: unitName(game, op.target) });
+    case 'status': return t('gm.op.status', { target: unitName(game, op.target), status: E.statusName(op.status), n: op.turns });
+    case 'morale': return t('gm.op.morale', { target: unitName(game, op.target) });
   }
 }
 
@@ -171,73 +177,76 @@ export function ImprovCard() {
   if (!improv || !game) return null;
   const plan = improv.plan;
   const ck = improv.check;
-  const checkLine = ck && `${E.ABILITY_NAMES[ck.ability]}: rolled ${ck.dice.join(' & ')} ${ck.mod >= 0 ? '+' : ''}${ck.mod} = ${ck.total} vs DC ${ck.dc} — ${ck.nat === 20 ? 'critical success!' : ck.nat === 1 ? 'critical failure!' : ck.success ? 'success' : 'failure'}`;
+  const checkLine = ck && t('ui.imp.checkLine', {
+    ability: E.abilityName(ck.ability), dice: ck.dice.join(t('ui.imp.diceJoin')), mod: E.signed(ck.mod), total: ck.total, dc: ck.dc,
+    result: t(ck.nat === 20 ? 'ui.imp.critSuccess' : ck.nat === 1 ? 'ui.imp.critFail' : ck.success ? 'check.success' : 'check.failure'),
+  });
   return (
     <div className="improv">
       <div className="panel plan-card">
-        <b>Improvise</b> <small className="muted">Describe anything your hero tries. The GM reads the scene; the dice and the rules decide.</small>
+        <b>{t('ui.imp.title')}</b> <small className="muted">{t('ui.imp.sub')}</small>
         {(improv.phase === 'input' || improv.phase === 'thinking') && (
           <form onSubmit={(e) => { e.preventDefault(); improvAsk(text); }}>
-            <textarea autoFocus value={text} maxLength={300} placeholder="e.g. I knock the torch into the oil under the skeleton" disabled={improv.phase === 'thinking'}
+            <textarea autoFocus value={text} maxLength={300} dir="auto" placeholder={t('ui.imp.placeholder')} disabled={improv.phase === 'thinking'}
               onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); improvAsk(text); } }} />
-            <div className="chips">{improv.suggestions.map((t) => <button type="button" key={t} onClick={() => setText(t)}>{t}</button>)}</div>
+            <div className="chips">{improv.suggestions.map((x) => <button type="button" key={x} onClick={() => setText(x)}>{x}</button>)}</div>
             {improv.error && <div className="dropped">{improv.error}</div>}
             <div className="enc-actions">
-              <button className="primary" disabled={improv.phase === 'thinking' || !text.trim()}>{improv.phase === 'thinking' ? 'The GM considers…' : 'Ask the GM'}</button>
-              <button type="button" onClick={closeImprov}>Cancel</button>
+              <button className="primary" disabled={improv.phase === 'thinking' || !text.trim()}>{t(improv.phase === 'thinking' ? 'ui.imp.considers' : 'ui.imp.ask')}</button>
+              <button type="button" onClick={closeImprov}>{t('ui.cancel')}</button>
             </div>
           </form>
         )}
         {improv.phase === 'plan' && plan && (
           <>
-            <div className="interp">“{improv.text}”</div>
+            <div className="interp" dir="auto">“{improv.text}”</div>
             {!plan.feasible ? (
               <>
-                <div>{plan.interpretation}</div>
-                <div className="narr">{plan.reason ?? "That isn't possible here."}</div>
-                <div className="enc-actions"><button className="primary" onClick={() => openImprov(improv.text)}>Try something else</button><button onClick={closeImprov}>Close</button></div>
+                <div dir="auto">{plan.interpretation}</div>
+                <div className="narr" dir="auto">{plan.reason ?? t('ui.imp.impossible')}</div>
+                <div className="enc-actions"><button className="primary" onClick={() => openImprov(improv.text)}>{t('ui.imp.trySomething')}</button><button onClick={closeImprov}>{t('ui.close')}</button></div>
               </>
             ) : (
               <>
-                <div>{plan.interpretation}</div>
+                <div dir="auto">{plan.interpretation}</div>
                 {plan.check ? (
                   <div className="odds">
-                    {E.ABILITY_NAMES[plan.check.ability]} DC {plan.dc}{plan.check.advantage ? ' · advantage' : ''} — {Math.round(odds(E.checkMod(game, plan.check.ability), plan.dc, !!plan.check.advantage) * 100)}%
-                    {plan.check.why && <small className="muted"> ({plan.check.why})</small>}
+                    {E.abilityName(plan.check.ability)} {t('ui.imp.dc', { dc: plan.dc })}{plan.check.advantage ? t('ui.imp.advantage') : ''} — <bdi>{Math.round(odds(E.checkMod(game, plan.check.ability), plan.dc, !!plan.check.advantage) * 100)}%</bdi>
+                    {plan.check.why && <small className="muted" dir="auto"> ({plan.check.why})</small>}
                   </div>
-                ) : <div className="odds">No roll needed</div>}
-                {plan.repeats > 0 && <div className="enc-hint">They've seen this trick before (+{3 * plan.repeats} DC).</div>}
-                <div>On success:</div>
+                ) : <div className="odds">{t('ui.imp.noRoll')}</div>}
+                {plan.repeats > 0 && <div className="enc-hint">{t('ui.imp.seenTrick', { n: 3 * plan.repeats })}</div>}
+                <div>{t('ui.imp.onSuccess')}</div>
                 <ul>{plan.on_success.map((o, i) => <li key={i}>{describeOp(game, o)}</li>)}</ul>
-                {plan.check && <><div>On failure:</div><ul>{plan.on_failure.length ? plan.on_failure.map((o, i) => <li key={i}>{describeOp(game, o)}</li>) : <li>nothing happens (your action is spent)</li>}</ul></>}
-                {plan.dropped.length > 0 && <div className="dropped">Not allowed: {plan.dropped.join('; ')}</div>}
+                {plan.check && <><div>{t('ui.imp.onFailure')}</div><ul>{plan.on_failure.length ? plan.on_failure.map((o, i) => <li key={i}>{describeOp(game, o)}</li>) : <li>{t('ui.imp.nothingHappens')}</li>}</ul></>}
+                {plan.dropped.length > 0 && <div className="dropped">{t('ui.imp.notAllowed', { list: plan.dropped.join('; ') })}</div>}
                 {improv.error && <div className="dropped">{improv.error}</div>}
                 <div className="enc-actions">
-                  <button className="primary" autoFocus onClick={improvConfirm}>{plan.check ? 'Roll!' : 'Do it'}</button>
-                  <button onClick={() => openImprov(improv.text)}>Rephrase</button>
-                  <button onClick={closeImprov}>Cancel</button>
+                  <button className="primary" autoFocus onClick={improvConfirm}>{t(plan.check ? 'ui.imp.roll' : 'ui.imp.doIt')}</button>
+                  <button onClick={() => openImprov(improv.text)}>{t('ui.imp.rephrase')}</button>
+                  <button onClick={closeImprov}>{t('ui.cancel')}</button>
                 </div>
-                <label className="enc-hint"><input type="checkbox" checked={settings.confirmImprov} onChange={(e) => setSettings({ confirmImprov: e.target.checked })} /> Always show the plan before rolling</label>
+                <label className="enc-hint"><input type="checkbox" checked={settings.confirmImprov} onChange={(e) => setSettings({ confirmImprov: e.target.checked })} /> {t('ui.imp.showPlan')}</label>
               </>
             )}
           </>
         )}
-        {improv.phase === 'rolling' && <div className="odds">Rolling…</div>}
+        {improv.phase === 'rolling' && <div className="odds">{t('ui.imp.rolling')}</div>}
         {improv.phase === 'rolled' && (
           <>
             <div className="odds">{checkLine}</div>
             <div className="enc-actions">
-              <button className="primary" onClick={improvReroll}>★ Spend Inspiration to reroll</button>
-              <button onClick={improvApply}>Accept failure</button>
+              <button className="primary" onClick={improvReroll}>{t('ui.imp.spendInsp')}</button>
+              <button onClick={improvApply}>{t('ui.imp.accept')}</button>
             </div>
           </>
         )}
         {improv.phase === 'done' && (
           <>
-            <div className="interp">“{improv.text}”</div>
+            <div className="interp" dir="auto">“{improv.text}”</div>
             {checkLine && <div className="odds">{checkLine}</div>}
-            {improv.narration && <div className="narr">{improv.narration}</div>}
-            <div className="enc-actions"><button className="primary" autoFocus onClick={closeImprov}>OK</button></div>
+            {improv.narration && <div className="narr" dir="auto">{improv.narration}</div>}
+            <div className="enc-actions"><button className="primary" autoFocus onClick={closeImprov}>{t('ui.ok')}</button></div>
           </>
         )}
       </div>
