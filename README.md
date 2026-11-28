@@ -39,4 +39,4 @@ npm test && npm run typecheck && npm run lint
 - `server/`: Express API, OpenAI calls (the key stays server-side), prompts, stream parsing, mock AI
 - `client/`: Vite + React HUD/dialogue/menus, Phaser world and battle scenes, procedurally drawn pixel art
 - `tools/genmaps.py`: generates `shared/src/maps.generated.ts`
-- `tools/genlogo.py`: draws the pixel-art logo and crest into `client/src/assets/`; print-ready 2400×2400 300 dpi PNGs are in `branding/`
+- `tools/genlogo.py`: draws the pixel-art logo and crest into `client/src/assets/`; print-ready 2400×2400 300 dpi PNGs of the logo and the crest alone are in `branding/`
