@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '@rpg/shared';
+import emblemUrl from '../assets/thornvale-emblem.svg';
+import logoUrl from '../assets/thornvale-logo.svg';
 import { useGame } from '../store.ts';
 import { Dialogue } from './Dialogue.tsx';
 import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
@@ -19,14 +21,17 @@ function LangToggle() {
 }
 
 function Title() {
-  const { newGame, load, saves, ai } = useGame();
+  const { newGame, load, saves, ai, settings } = useGame();
   const [name, setName] = useState('');
   const list = saves().filter((s) => s.label);
   return (
     <div className="title">
       <div className="title-card">
         <LangToggle />
-        <h1>{t('ui.title')}</h1>
+        {/* The wordmark is Latin, so Arabic shows the crest above the Arabic name instead. */}
+        {settings.lang === 'ar'
+          ? <h1><img className="title-emblem" src={emblemUrl} alt="" />{t('ui.title')}</h1>
+          : <h1><img className="title-logo" src={logoUrl} alt={t('ui.title')} /></h1>}
         <p className="tag">{t('ui.tagline')}</p>
         <form onSubmit={(e) => { e.preventDefault(); newGame(name); }}>
           <input autoFocus placeholder={t('ui.heroName')} value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />

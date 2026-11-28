@@ -91,6 +91,8 @@ small, .muted { color: var(--muted); font-size: 0.85em; }
 .title-card { text-align: center; display: flex; flex-direction: column; gap: 12px; width: min(420px, 92vw); }
 .title h1 { font-family: monospace; font-size: 56px; margin: 0; color: var(--accent); text-shadow: 4px 4px 0 #5b3fbf; letter-spacing: 2px; }
 .tag { margin: 0; color: var(--muted); }
+.title-logo { display: block; width: 404px; max-width: 100%; height: auto; margin: 0 auto; }
+.title-emblem { display: block; width: 69px; height: auto; margin: 0 auto 6px; }
 .title form { display: flex; gap: 6px; } .title form input { flex: 1; }
 .saves { display: flex; flex-direction: column; gap: 6px; } .saves button { text-align: start; } .saves small { display: block; }
 .ai-badge { font-size: 12px; } .ai-badge.openai { color: #7dff7a; } .ai-badge.mock { color: #d9b45a; } .ai-badge.offline { color: #ff6b6b; }
