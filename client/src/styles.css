@@ -137,6 +137,8 @@ small, .muted { color: var(--muted); font-size: 0.85em; }
 .lang-toggle button { font-size: 13px; padding: 4px 12px; background: #0006; }
 .lang-toggle button.on { border-color: var(--accent); color: var(--accent); }
 .lang-toggle button[lang="ar"] { font-family: 'Noto Kufi Arabic', sans-serif; }
+.lang-switch { align-self: flex-end; font-size: 14px; padding: 6px 14px; background: #000a; border-color: var(--accent); color: var(--accent); pointer-events: auto; }
+.lang-switch[lang="ar"] { font-family: 'Noto Kufi Arabic', sans-serif; }
 
 /* Arabic: a font with Arabic glyphs, a little more line height for its tall letters, and mirrored slide-ins. */
 html[lang="ar"] { font-family: 'Noto Kufi Arabic', 'Trebuchet MS', system-ui, sans-serif; --slide-from: 20px; }

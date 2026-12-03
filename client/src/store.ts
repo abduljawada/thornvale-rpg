@@ -11,7 +11,7 @@ export type Mode = 'title' | 'explore' | 'dialogue' | 'encounter';
 export interface Line { from: 'player' | 'npc' | 'system'; text: string; kind?: EventKind }
 export interface Toast { id: number; kind: EventKind; text: string }
 export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; confirmImprov: boolean; lang: Lang }
-export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[] }
+export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[]; opening?: boolean }
 export interface EncUi { enc: Encounter; log: Line[]; busy: boolean; rewards: GameEvent[]; intro: string }
 export type Tool = null | { kind: 'throw'; item: string } | { kind: 'target'; prop: string; verb: string };
 export interface ImprovUi {
@@ -22,6 +22,8 @@ export interface ImprovUi {
 export interface EncEnd { outcome: string; units: { id: string; gone?: string; x: number; y: number; npcId?: string }[] }
 
 const SAVE_PREFIX = 'thornvale-save-';
+/** The NPC who greets a new game right at spawn (see data.ts). */
+export const GREETER = 'layla';
 const defaultLang = (): Lang => (navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en');
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
@@ -65,7 +67,7 @@ interface Store {
   setPlayerPos(x: number, y: number): void;
   travel(x: number, y: number): boolean;
   pickup(id: string): boolean;
-  openDialogue(npcId: string): void;
+  openDialogue(npcId: string, opening?: boolean): void;
   closeDialogue(): void;
   say(text: string): Promise<void>;
   buy(item: string): void;
@@ -188,8 +190,10 @@ export const useGame = create<Store>((set, get) => {
 
     newGame(name) {
       const game = E.newGame(name.trim().slice(0, 20) || t('hero.default'));
-      set({ game, mode: 'explore', panel: 'help', dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
+      set({ game, mode: 'explore', panel: null, dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
       autosave();
+      // Open on a conversation, not a help screen: the greeter invites the player to type anything.
+      if (E.NPCS[GREETER]) get().openDialogue(GREETER, true);
     },
 
     load(slot) {
@@ -234,8 +238,12 @@ export const useGame = create<Store>((set, get) => {
       const settings = { ...get().settings, ...s };
       try { localStorage.setItem('thornvale-settings', JSON.stringify(settings)); } catch { /* storage blocked: keep settings for this session */ }
       setSoundEnabled(settings.sound);
-      if (settings.lang !== get().settings.lang) applyLang(settings.lang);
+      const langChanged = settings.lang !== get().settings.lang;
+      if (langChanged) applyLang(settings.lang);
       set({ settings });
+      // A conversation the player has not joined yet is re-greeted in the new language.
+      const d = get().dialogue;
+      if (langChanged && d && !d.streaming && !d.lines.some((l) => l.from === 'player')) get().openDialogue(d.npcId, d.opening);
     },
 
     setPanel(panel) { set({ panel }); },
@@ -262,19 +270,27 @@ export const useGame = create<Store>((set, get) => {
 
     pickup(id) { return commit(E.pickup(get().game!, id)); },
 
-    openDialogue(npcId) {
+    openDialogue(npcId, opening = false) {
       const g = get().game!;
       const npc = E.NPCS[npcId];
       const ns = g.npcs[npcId];
       const lines: Line[] = ns.history.slice(-6).map((h) => ({ ...h }));
       if (lines.length) lines.push({ from: 'system', text: t('dlg.remembers', { npc: npcName(npcId) }), kind: 'info' });
       lines.push({ from: 'npc', text: ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again') : npcGreeting(npcId) });
-      const suggestions = [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
-      set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions }, panel: null, improv: null, propMenu: null });
+      const suggestions = opening
+        ? [t('dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
+        : [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
+      if (opening) lines.push({ from: 'system', text: t('dlg.openingHint'), kind: 'info' });
+      set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions, opening }, panel: null, improv: null, propMenu: null });
       sfx('blip');
     },
 
-    closeDialogue() { set({ mode: 'explore', dialogue: null, panel: null }); autosave(); },
+    closeDialogue() {
+      const opening = get().dialogue?.opening;
+      set({ mode: 'explore', dialogue: null, panel: null });
+      autosave();
+      if (opening) get().toast([{ kind: 'info', text: t('ui.controlsHint') }]);
+    },
 
     async say(text) {
       const d = get().dialogue;
