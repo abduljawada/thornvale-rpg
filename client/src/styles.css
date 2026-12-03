@@ -145,3 +145,20 @@ html[lang="ar"] { font-family: 'Noto Kufi Arabic', 'Trebuchet MS', system-ui, sa
 html[lang="ar"] .title h1 { font-family: 'Noto Kufi Arabic', sans-serif; letter-spacing: 0; font-weight: 700; }
 html[lang="ar"] .line, html[lang="ar"] .help ul { line-height: 1.7; }
 html[lang="ar"] .bar span { font-size: 10.5px; }
+
+/* ---------- booth demo mode ---------- */
+.demo-qr { margin: 4px auto 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.demo-qr img { width: 112px; height: 112px; image-rendering: pixelated; background: #fff; border-radius: 4px; }
+.demo-qr figcaption { font-size: 12px; color: var(--muted); }
+.attract { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: radial-gradient(circle at 50% 35%, #4a3596, #0d0b14 72%); }
+.attract-card { text-align: center; display: flex; flex-direction: column; gap: 18px; width: min(640px, 92vw); }
+.attract h1 { font-family: monospace; font-size: 64px; margin: 0; color: var(--accent); text-shadow: 4px 4px 0 #5b3fbf; }
+.attract .title-logo { width: 520px; }
+.attract .title-emblem { width: 96px; }
+.attract-pitch { font-size: 30px; margin: 0; min-height: 1.4em; color: #fff; animation: attract-in 0.6s ease-out; }
+.attract-press { font-size: 18px; margin: 12px 0 0; color: var(--accent); animation: attract-pulse 1.6s ease-in-out infinite; }
+.attract-qr { position: absolute; bottom: 24px; inset-inline-end: 24px; margin: 0; }
+.attract-qr img { width: 144px; height: 144px; }
+@keyframes attract-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes attract-pulse { 50% { opacity: 0.35; } }

@@ -1,13 +1,16 @@
 import { getLang, t, type BattleOutcome, type GmPlan, type GmScene, type NpcAction, type Roll, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
 
-// Per page load; lets the server apply its per-session token cap. randomUUID needs a secure context, so fall back.
-const SESSION = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-const HEADERS = { 'Content-Type': 'application/json', 'X-Session-Id': SESSION };
+// Lets the server apply its per-session token cap. A new page load, or a demo-mode reset, starts a new session.
+// randomUUID needs a secure context, so fall back.
+const makeSession = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+let HEADERS = { 'Content-Type': 'application/json', 'X-Session-Id': makeSession() };
+/** Starts a fresh AI session, so the next visitor gets a full token budget. */
+export function newSession() { HEADERS = { ...HEADERS, 'X-Session-Id': makeSession() }; }
 /** The server always finishes a reply (falling back to its offline AI), so this only trips if the server itself is unreachable. */
 const STALL_MS = 25_000;
 
 export async function health(): Promise<{ ai: 'openai' | 'mock'; model: string | null }> {
-  const r = await fetch('/api/health');
+  const r = await fetch('/api/health', { headers: HEADERS });
   return r.json();
 }
 
