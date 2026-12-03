@@ -40,6 +40,12 @@ export const AR_ENEMIES: Record<string, string> = {
 
 interface ArNpc { name: string; title: string; greeting: string; goals: string; secret: string }
 export const AR_NPCS: Record<string, ArNpc> = {
+  layla: {
+    name: 'ليلى', title: 'الشاعرة الجوّالة',
+    greeting: 'وجه جديد! رائع، أنشودتي كانت تنتظر بطلًا. أخبرني أي شيء يا صديقي: اسمك، سرًّا، حلمًا، أو طعامك المفضّل، وسأحوّله إلى أسطورة!',
+    goals: 'أبحث عن بطل يستحق أنشودة، وأريد أن أشهد سقوط الملك الأجوف.',
+    secret: 'غنّيتُ يومًا في بلاط الملك الأجوف، وما زلت أذكر اللحن الذي ختم عليه.',
+  },
   maren: {
     name: 'الحكيمة مارين', title: 'حكيمة القرية',
     greeting: 'آه، وجه جديد في ثورنفيل. الريح باردة هذه الأيام يا مسافر.',

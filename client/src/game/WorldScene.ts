@@ -34,6 +34,7 @@ export class WorldScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private mobs: Mob[] = [];
   private npcs: NpcView[] = [];
+  private labelLang = '';
   private pickups = new Map<string, Phaser.GameObjects.Image>();
   private propSprites = new Map<string, Phaser.GameObjects.Image>();
   private surfSprites = new Map<string, Phaser.GameObjects.Image>();
@@ -384,6 +385,10 @@ export class WorldScene extends Phaser.Scene {
     this.syncWorld();
     this.animateSurfaces(time);
     if ((this.markerT += delta) > 500) { this.markerT = 0; this.updateMarkers(); }
+    if (this.labelLang !== st.settings.lang) { // the language can be switched in-game
+      this.labelLang = st.settings.lang;
+      for (const n of this.npcs) n.label.setText(E.npcName(n.id)).setFontFamily(FONT());
+    }
     if (st.mode === 'encounter') { this.prompt.setVisible(false); this.encUpdate(time); return; }
     // The player was moved to another map (defeat respawn, door) and this scene is about to restart:
     // running explore logic now would write this map's sprite tile into the new map's position.

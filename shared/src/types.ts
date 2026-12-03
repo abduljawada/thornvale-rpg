@@ -23,7 +23,7 @@ export interface ItemDef {
   thrown?: { element?: Element; radius?: number; damage?: number };
 }
 
-export type NpcRole = 'elder' | 'shop' | 'smith' | 'inn' | 'guard' | 'herbalist' | 'bandit';
+export type NpcRole = 'elder' | 'shop' | 'smith' | 'inn' | 'guard' | 'herbalist' | 'bandit' | 'bard';
 
 export interface NpcDef {
   id: string;

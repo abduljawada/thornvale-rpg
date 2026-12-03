@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyNpcActions, buyItem, BLOCKED_TILES, ENEMIES, ITEMS, MAIN_QUEST, MAPS, newGame, NPCS,
+  applyNpcActions, buyItem, BLOCKED_TILES, ENEMIES, ITEMS, MAIN_QUEST, MAPS, migrate, newGame, NPCS,
   onEnemyDefeated, parseActions, questReady, rest, travel, type Roll,
 } from './index.ts';
 
@@ -19,6 +19,18 @@ describe('data integrity', () => {
       expect(walk(m.start.x, m.start.y)).toBe(true);
     }
     for (const n of Object.values(NPCS)) expect(BLOCKED_TILES.has(MAPS[n.map].tiles[n.y][n.x]), n.id).toBe(false);
+  });
+
+  it('the greeter stands within a couple of tiles of the village start', () => {
+    const { start } = MAPS.village;
+    expect(NPCS.layla.map).toBe('village');
+    expect(Math.max(Math.abs(NPCS.layla.x - start.x), Math.abs(NPCS.layla.y - start.y))).toBeLessThanOrEqual(2);
+  });
+
+  it('old saves get a state for NPCs added since', () => {
+    const old = newGame('Old');
+    delete (old.npcs as Record<string, unknown>).layla;
+    expect(migrate(old).npcs.layla).toMatchObject({ relationship: 0, history: [] });
   });
 });
 

@@ -7,18 +7,8 @@ import { Dialogue } from './Dialogue.tsx';
 import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
 import { GameCanvas } from './GameCanvas.tsx';
 import { Hud, Toasts } from './Hud.tsx';
+import { LangToggle } from './Lang.tsx';
 import { Panels } from './Panels.tsx';
-
-/** EN / ع switch, shown on the title screen (the Settings menu has the same choice). */
-function LangToggle() {
-  const { settings, setSettings } = useGame();
-  return (
-    <div className="lang-toggle" role="group" aria-label={t('ui.language')}>
-      <button className={settings.lang === 'en' ? 'on' : ''} lang="en" onClick={() => setSettings({ lang: 'en' })}>English</button>
-      <button className={settings.lang === 'ar' ? 'on' : ''} lang="ar" onClick={() => setSettings({ lang: 'ar' })}>العربية</button>
-    </div>
-  );
-}
 
 function Title() {
   const { newGame, load, saves, ai, settings } = useGame();
