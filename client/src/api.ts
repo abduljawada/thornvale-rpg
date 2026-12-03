@@ -1,12 +1,30 @@
 import { getLang, t, type BattleOutcome, type GmPlan, type GmScene, type NpcAction, type Roll, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
 
+// Per page load; lets the server apply its per-session token cap. randomUUID needs a secure context, so fall back.
+const SESSION = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const HEADERS = { 'Content-Type': 'application/json', 'X-Session-Id': SESSION };
+/** The server always finishes a reply (falling back to its offline AI), so this only trips if the server itself is unreachable. */
+const STALL_MS = 25_000;
+
 export async function health(): Promise<{ ai: 'openai' | 'mock'; model: string | null }> {
   const r = await fetch('/api/health');
   return r.json();
 }
 
 export async function talkStream(ctx: TalkContext, onToken: (t: string) => void): Promise<{ actions: NpcAction[]; suggestions: string[]; roll: Roll }> {
-  const res = await fetch('/api/npc/talk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ctx) });
+  const ac = new AbortController();
+  let timer = setTimeout(() => ac.abort(), STALL_MS);
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), STALL_MS); };
+  try {
+    return await readTalk(await fetch('/api/npc/talk', { method: 'POST', headers: HEADERS, body: JSON.stringify(ctx), signal: ac.signal }), onToken, kick);
+  } catch (e: any) {
+    throw ac.signal.aborted ? new Error(t('net.noResponse')) : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readTalk(res: Response, onToken: (t: string) => void, kick: () => void): Promise<{ actions: NpcAction[]; suggestions: string[]; roll: Roll }> {
   if (!res.ok || !res.body) throw new Error(t('net.server', { status: res.status }));
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -15,6 +33,7 @@ export async function talkStream(ctx: TalkContext, onToken: (t: string) => void)
   for (;;) {
     const { value, done: end } = await reader.read();
     if (end) break;
+    kick();
     buf += dec.decode(value, { stream: true });
     let i: number;
     while ((i = buf.indexOf('\n')) >= 0) {
@@ -32,14 +51,14 @@ export async function talkStream(ctx: TalkContext, onToken: (t: string) => void)
 }
 
 export async function battleTalk(body: { enemyId: string; message: string; tone: string; mod: number }): Promise<{ reply: string; outcome: BattleOutcome; dc: number; roll: number; success: boolean }> {
-  const r = await fetch('/api/battle/talk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, lang: getLang() }) });
+  const r = await fetch('/api/battle/talk', { method: 'POST', headers: HEADERS, body: JSON.stringify({ ...body, lang: getLang() }) });
   if (!r.ok) throw new Error(t('net.server', { status: r.status }));
   return r.json();
 }
 
 export async function narrate(kind: string, detail: string, tone: string): Promise<string> {
   try {
-    const r = await fetch('/api/narrate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, detail, tone, lang: getLang() }) });
+    const r = await fetch('/api/narrate', { method: 'POST', headers: HEADERS, body: JSON.stringify({ kind, detail, tone, lang: getLang() }) });
     return (await r.json()).text ?? '';
   } catch {
     return '';
@@ -47,7 +66,7 @@ export async function narrate(kind: string, detail: string, tone: string): Promi
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(url, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error ?? t('net.server', { status: r.status }));
   return j as T;
