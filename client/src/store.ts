@@ -222,10 +222,11 @@ export const useGame = create<Store>((set, get) => {
       try {
         for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
       } catch { /* storage blocked: nothing was saved */ }
-      // Sound, tone and rating are the operator's choice; the language is the visitor's.
-      get().setSettings({ lang: defaultLang() });
       api.newSession();
       set({ game: null, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false });
+      // After clearing the game, so a language change has no open dialogue to re-greet.
+      // Sound, tone and rating are the operator's choice; the language is the visitor's.
+      get().setSettings({ lang: defaultLang() });
       get().init();
     },
 
