@@ -32,7 +32,9 @@ The game is fully playable in English or Arabic. Arabic switches the layout to r
 ## Checks
 ```bash
 npm test && npm run typecheck && npm run lint
+npm run e2e   # Playwright smoke test: new game, move, talk, save/load, against the mock AI
 ```
+CI (`.github/workflows/ci.yml`) runs all of these plus `npm run build` on every PR and push to `main`. First local e2e run needs `npx playwright install chromium`.
 
 ## Layout
 - `shared/`: game data, maps, Zod action schemas, the rules engine and combat (pure and tested), and translations (`i18n/`)
