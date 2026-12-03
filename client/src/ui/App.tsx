@@ -3,6 +3,7 @@ import { t } from '@rpg/shared';
 import emblemUrl from '../assets/thornvale-emblem.svg';
 import logoUrl from '../assets/thornvale-logo.svg';
 import { useGame } from '../store.ts';
+import { DemoLayer, DemoQr } from './Demo.tsx';
 import { Dialogue } from './Dialogue.tsx';
 import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
 import { GameCanvas } from './GameCanvas.tsx';
@@ -42,6 +43,7 @@ function Title() {
             {list.map((s) => <button key={s.slot} onClick={() => load(s.slot)}>{s.slot === 'auto' ? t('ui.continue') : t('ui.slot', { slot: s.slot })} <small>{s.label}</small></button>)}
           </div>
         )}
+        <DemoQr />
         <p className={`ai-badge ${ai.mode}`}>{ai.mode === 'openai' ? t('ui.aiOpenai', { model: ai.model ?? '' }) : ai.mode === 'mock' ? t('ui.aiMock') : t('ui.serverOffline')}</p>
       </div>
     </div>
@@ -91,9 +93,10 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  if (s.mode === 'title' || !s.game) return <Title />;
+  if (s.mode === 'title' || !s.game) return <><Title /><DemoLayer /></>;
   return (
     <div className="app">
+      <DemoLayer />
       <GameCanvas key={s.game.createdAt} />
       {s.mode !== 'encounter' && <Hud />}
       {s.mode === 'dialogue' && <Dialogue />}

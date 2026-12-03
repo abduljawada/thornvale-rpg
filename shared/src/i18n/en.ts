@@ -219,6 +219,11 @@ export const en = {
   'world.miss': 'miss',
 
   // ---------- UI ----------
+  'demo.press': 'Press any key or tap to play',
+  'demo.qr': 'Scan to play at home',
+  'demo.pitch1': 'Every villager is played by an AI.',
+  'demo.pitch2': 'Say anything. They answer.',
+  'demo.pitch3': 'Talk your way out of a fight.',
   'ui.title': 'Thornvale',
   'ui.tagline': 'A 2D RPG where every villager is alive.',
   'ui.heroName': "Your hero's name",

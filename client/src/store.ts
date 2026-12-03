@@ -22,11 +22,11 @@ export interface ImprovUi {
 export interface EncEnd { outcome: string; units: { id: string; gone?: string; x: number; y: number; npcId?: string }[] }
 
 const SAVE_PREFIX = 'thornvale-save-';
+const defaultLang = (): Lang => (navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en');
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
   try { saved = JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}'); } catch { /* corrupt or blocked storage: use defaults */ }
-  const lang: Lang = navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en';
-  return { tone: 'classic', rating: 'family', sound: true, confirmImprov: true, lang, ...saved };
+  return { tone: 'classic', rating: 'family', sound: true, confirmImprov: true, lang: defaultLang(), ...saved };
 }
 
 /** Sets the shared translator's language and the page direction (Arabic is right-to-left). */
@@ -57,6 +57,8 @@ interface Store {
   save(slot: string): void;
   saves(): { slot: string; label: string }[];
   quitToTitle(): void;
+  /** Demo mode: wipes saves, the AI session and the visitor's language, and returns to the title screen. */
+  resetForNextVisitor(): void;
   setSettings(s: Partial<Settings>): void;
   setPanel(p: Panel): void;
   toast(events: GameEvent[]): void;
@@ -215,6 +217,17 @@ export const useGame = create<Store>((set, get) => {
     },
 
     quitToTitle() { autosave(); set({ mode: 'title', panel: null, dialogue: null, enc: null, improv: null }); },
+
+    resetForNextVisitor() {
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
+      } catch { /* storage blocked: nothing was saved */ }
+      // Sound, tone and rating are the operator's choice; the language is the visitor's.
+      get().setSettings({ lang: defaultLang() });
+      api.newSession();
+      set({ game: null, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false });
+      get().init();
+    },
 
     setSettings(s) {
       const settings = { ...get().settings, ...s };
