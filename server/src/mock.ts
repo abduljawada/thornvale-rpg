@@ -292,3 +292,7 @@ export function mockGmPlan(scene: GmScene, text: string, lang: Lang = 'en'): unk
   if (nearestEnemy && nearestEnemy.dist <= 1) return plan(T('strike', { enemy: the(nearestEnemy.name) }), 'dex', 12, [{ op: 'attack', target: nearestEnemy.id, bonus: 3 }], T('opening'), T('seesIt'));
   return { interpretation: `${T('gmTag')}${T('notSure')}`, feasible: false, reason: T('onlySimple') };
 }
+
+const TAGS = [EN.tag, EN.gmTag, AR.tag, AR.gmTag];
+/** Removes the "[mock AI]" label, for when the offline AI silently stands in for a configured API. */
+export const stripMockTag = (s: string) => TAGS.reduce((acc, tag) => (acc.startsWith(tag) ? acc.slice(tag.length) : acc), s);
