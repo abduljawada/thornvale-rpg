@@ -85,10 +85,11 @@ export async function streamNpcReply(d: TalkDeps): Promise<TalkResult> {
     await typeOut(r, d);
     return { source: 'mock', firstTokenMs: 0, actions: r.actions };
   }
-  // A separate flag: the first token can arrive in the same millisecond, so firstTokenMs can be 0.
-  let gotToken = false;
+  // A flag, not `firstTokenMs > 0`: the first token can arrive within the same millisecond, which made a
+  // mid-reply failure look like "no text yet" and appended the offline reply to the partial one.
+  let gotText = false;
   let firstTokenMs = 0;
-  const splitter = new ReplySplitter((v) => { if (!gotToken) { gotToken = true; firstTokenMs = Date.now() - t0; } d.send({ t: 'token', v }); });
+  const splitter = new ReplySplitter((v) => { if (!gotText) { gotText = true; firstTokenMs = Date.now() - t0; } d.send({ t: 'token', v }); });
   try {
     for await (const chunk of withDeadlines(d.llm, d.deadlines)) splitter.push(chunk);
     const r = splitter.finish();
@@ -96,7 +97,7 @@ export async function streamNpcReply(d: TalkDeps): Promise<TalkResult> {
     d.send({ t: 'done', actions: r.actions, suggestions: r.suggestions, roll: d.roll });
     return { source: 'ai', firstTokenMs, actions: r.actions };
   } catch (error) {
-    if (gotToken) {
+    if (gotText) {
       const r = splitter.finish();
       d.send({ t: 'done', actions: r.actions, suggestions: r.suggestions, roll: d.roll });
       return { source: 'partial', firstTokenMs, actions: r.actions, error };
