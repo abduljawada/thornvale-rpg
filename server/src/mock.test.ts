@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, type TalkContext } from '@rpg/shared';
-import { mockBattleTalk, mockNpcReply } from './mock.ts';
+import { mockBattleTalk, mockNpcReply, stripMockTag } from './mock.ts';
 import { langRule } from './prompts.ts';
 
 const ctx = (npcId: string, message: string, total: number, lang = 'ar'): TalkContext => {
@@ -43,5 +43,13 @@ describe('prompt language rule', () => {
     expect(rule).toContain('Modern Standard Arabic');
     expect(rule).toContain('Elder Maren = الحكيمة مارين');
     expect(rule).toContain('###');
+  });
+});
+
+describe('stripMockTag', () => {
+  it('removes the offline label in either language so a silent fallback looks like the real AI', () => {
+    expect(stripMockTag(mockNpcReply(ctx('bram', 'Any discount?', 3, 'en'), 'en').reply)).toBe('Ha! Nice try. My prices are fair as they are.');
+    expect(stripMockTag(mockNpcReply(ctx('maren', 'مرحبا', 10), 'ar').reply)).not.toContain('[');
+    expect(stripMockTag('plain')).toBe('plain');
   });
 });

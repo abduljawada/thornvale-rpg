@@ -4,10 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { BattleOutcomeSchema, ENEMIES, NPCS, asLang, metaRefusal, parsePlan, t, type GmPlan, type GmScene, type TalkContext, type TalkStreamMsg } from '@rpg/shared';
-import { chatJson, chatText, client, MODEL, streamChat } from './llm.ts';
-import { mockBattleTalk, mockGmPlan, mockNarrate, mockNpcReply } from './mock.ts';
+import { chatJson, chatText, client, MODEL, MODEL_FAST, streamChat, type CallOpts } from './llm.ts';
+import { mockBattleTalk, mockGmPlan, mockNarrate, mockNpcReply, stripMockTag } from './mock.ts';
 import { battleTalkPrompt, gmPrompt, narratePrompt, npcSystemPrompt, npcUserPrompt } from './prompts.ts';
-import { ReplySplitter } from './talk.ts';
+import { AI_CFG, Breaker, TimeoutError, TokenBudget, withTimeout } from './resilience.ts';
+import { streamNpcReply } from './talk.ts';
 
 const app = express();
 app.use(express.json({ limit: '64kb' }));
@@ -15,8 +16,37 @@ app.use(express.json({ limit: '64kb' }));
 const d20 = () => 1 + Math.floor(Math.random() * 20);
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
+const breaker = new Breaker(AI_CFG.breakerFailures, AI_CFG.breakerCooldownMs);
+const budget = new TokenBudget(AI_CFG.sessionTokenCap);
+const sessionOf = (req: express.Request) => String(req.get('x-session-id') ?? '').slice(0, 64) || req.ip || 'anon';
+const why = (e: any) => (e instanceof TimeoutError ? e.message : `${e?.status ?? ''} ${e?.message ?? e}`.trim());
+
+/** Whether this request may use the API. If not, the offline AI answers without a "[mock AI]" label. */
+function useApi(session: string): boolean {
+  if (!client) return false;
+  if (breaker.open) return false;
+  if (!budget.allows(session)) { log(`session ${session.slice(0, 8)} over token cap (${budget.spent(session)})`); return false; }
+  return true;
+}
+const usageFor = (session: string): CallOpts['onUsage'] => (n) => budget.add(session, n);
+
+/** One-shot API call with timeout; any failure or timeout returns `fallback()` instead. */
+async function apiOr<T>(session: string, what: string, call: (opts: CallOpts) => Promise<T>, fallback: () => T): Promise<T> {
+  if (!useApi(session)) return fallback();
+  const t0 = Date.now();
+  try {
+    const r = await withTimeout((signal) => call({ signal, onUsage: usageFor(session) }), AI_CFG.requestMs);
+    breaker.success();
+    return r;
+  } catch (e: any) {
+    breaker.failure();
+    log(`${what} fell back to offline AI after ${Date.now() - t0}ms: ${why(e)}`);
+    return fallback();
+  }
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ai: client ? 'openai' : 'mock', model: client ? MODEL : null });
+  res.json({ ai: client ? 'openai' : 'mock', model: client ? MODEL_FAST : null, breaker: breaker.status() });
 });
 
 app.post('/api/npc/talk', async (req, res) => {
@@ -30,24 +60,24 @@ app.post('/api/npc/talk', async (req, res) => {
   res.setHeader('Content-Type', 'application/x-ndjson');
   res.setHeader('Cache-Control', 'no-cache');
   const send = (m: TalkStreamMsg) => res.write(JSON.stringify(m) + '\n');
+  const session = sessionOf(req);
+  const lang = asLang(ctx.lang);
+  const api = useApi(session);
+  const mock = () => {
+    const r = mockNpcReply(ctx, lang);
+    return api ? { ...r, reply: stripMockTag(r.reply) } : r;
+  };
   const t0 = Date.now();
-  if (!client) {
-    const r = mockNpcReply(ctx, asLang(ctx.lang));
-    for (const w of r.reply.match(/\S+\s*/g) ?? []) { send({ t: 'token', v: w }); await new Promise((ok) => setTimeout(ok, 25)); }
-    send({ t: 'done', actions: r.actions, suggestions: r.suggestions, roll });
-    return res.end();
-  }
-  let firstToken = 0;
-  try {
-    const splitter = new ReplySplitter((v) => { if (!firstToken) firstToken = Date.now() - t0; send({ t: 'token', v }); });
-    for await (const chunk of streamChat([{ role: 'system', content: npcSystemPrompt(ctx) }, { role: 'user', content: npcUserPrompt(ctx) }])) splitter.push(chunk);
-    const r = splitter.finish();
-    send({ t: 'done', actions: r.actions, suggestions: r.suggestions, roll });
-    log(`talk ${ctx.npcId} ttft=${firstToken}ms total=${Date.now() - t0}ms actions=${r.actions.map((a) => a.type).join(',')}`);
-  } catch (e: any) {
-    log('talk error', e?.status, e?.message);
-    send({ t: 'error', message: t(e?.status === 401 ? 'ai.badKey' : 'ai.npcError', {}, asLang(ctx.lang)) });
-  }
+  const r = await streamNpcReply({
+    send, roll, mock, mockWordMs: 25,
+    deadlines: AI_CFG,
+    llm: api
+      ? (signal) => streamChat([{ role: 'system', content: npcSystemPrompt(ctx) }, { role: 'user', content: npcUserPrompt(ctx) }], MODEL_FAST, AI_CFG.npcMaxTokens, { signal, onUsage: usageFor(session) })
+      : null,
+  });
+  if (r.source === 'ai') breaker.success();
+  else if (r.source !== 'mock') breaker.failure();
+  log(`talk ${ctx.npcId} source=${r.source} ttft=${r.firstTokenMs}ms total=${Date.now() - t0}ms actions=${r.actions.map((a) => a.type).join(',')}${r.error ? ` err=${why(r.error)}` : ''}`);
   res.end();
 });
 
@@ -57,12 +87,11 @@ app.post('/api/battle/talk', async (req, res) => {
   if (!ENEMIES[enemyId] || typeof message !== 'string') return res.status(400).json({ error: 'bad request' });
   const roll = d20() + Math.max(-3, Math.min(6, Math.round(mod ?? 0)));
   try {
-    let r: { reply: string; outcome: string; dc: number };
-    if (!client) r = mockBattleTalk(enemyId, message, lang);
-    else {
-      const p = battleTalkPrompt(enemyId, message, roll, tone, lang);
-      r = await chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }]);
-    }
+    const session = sessionOf(req);
+    const p = battleTalkPrompt(enemyId, message, roll, tone, lang);
+    const r: { reply: string; outcome: string; dc: number } = client
+      ? await apiOr(session, 'battle talk', (o) => chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], MODEL, 800, o), () => mockBattleTalk(enemyId, message, lang))
+      : mockBattleTalk(enemyId, message, lang);
     const outcome = BattleOutcomeSchema.catch('none').parse(r.outcome);
     const dc = Math.max(5, Math.min(25, Math.round(Number(r.dc) || 12)));
     res.json({ reply: String(r.reply ?? '...').slice(0, 300), outcome, dc, roll, success: roll >= dc });
@@ -87,12 +116,14 @@ app.post('/api/gm/act', async (req, res) => {
       log('gm act refused (meta)');
       return res.json({ id: null, plan: refused });
     }
-    let raw: unknown;
-    if (!client) raw = mockGmPlan(scene, text, lang);
-    else {
-      const p = gmPrompt(scene, text, tone, lang);
-      raw = await chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }]);
-    }
+    const p = gmPrompt(scene, text, tone, lang);
+    const offline = () => {
+      const m = mockGmPlan(scene, text, lang) as { interpretation?: string };
+      return { ...m, interpretation: stripMockTag(m.interpretation ?? '') };
+    };
+    const raw: unknown = client
+      ? await apiOr(sessionOf(req), 'gm act', (o) => chatJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], MODEL, 800, o), offline)
+      : mockGmPlan(scene, text, lang);
     const plan = parsePlan(raw);
     if (!plan) return res.json({ id: null, plan: { interpretation: '', feasible: false, reason: t('gm.puzzled', {}, lang), on_success: [], on_failure: [], narration: { success: '', failure: '' } } });
     const now = Date.now();
@@ -122,7 +153,8 @@ app.post('/api/narrate', async (req, res) => {
   try {
     if (!client) return res.json({ text: mockNarrate(kind, detail, lang) });
     const p = narratePrompt(kind, detail, tone, lang);
-    res.json({ text: (await chatText([{ role: 'system', content: p.system }, { role: 'user', content: p.user }])).slice(0, 300) });
+    const text = await apiOr(sessionOf(req), 'narrate', (o) => chatText([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], MODEL, 400, o), () => stripMockTag(mockNarrate(kind, detail, lang)));
+    res.json({ text: text.slice(0, 300) });
   } catch (e: any) {
     log('narrate error', e?.message);
     res.json({ text: '' });
@@ -136,4 +168,4 @@ if (fs.existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 8787;
-app.listen(port, () => log(`server on :${port} (AI: ${client ? `openai ${MODEL}` : 'mock'})`));
+app.listen(port, () => log(`server on :${port} (AI: ${client ? `openai ${MODEL_FAST} (npc) / ${MODEL}` : 'mock'})`, JSON.stringify(AI_CFG)));

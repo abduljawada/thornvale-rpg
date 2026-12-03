@@ -21,6 +21,11 @@ npm run dev            # server :8787, client http://localhost:5173
 ```
 Production: `npm run build && npm start`, then open http://localhost:8787.
 
+## Reliability
+An AI call can never hang or error in front of the player. If the API errors, is slow to start (`AI_FIRST_TOKEN_MS`), stalls mid-reply (`AI_IDLE_MS`) or runs long (`AI_TOTAL_MS`, `AI_REQUEST_MS` for non-streamed calls), the server answers with the offline AI instead, without the "[mock AI]" label. A reply that dies mid-sentence keeps its text and drops any unfinished actions. After `AI_BREAKER_FAILURES` failures in a row the server skips the API for `AI_BREAKER_COOLDOWN_MS`, so on bad wifi visitors get instant offline replies rather than a timeout each. `/api/health` shows the breaker state; the server log tags each reply `source=ai|partial|fallback|mock`.
+
+`OPENAI_MODEL_FAST` picks the model for NPC dialogue, `NPC_MAX_TOKENS` caps each reply and `SESSION_TOKEN_CAP` caps a browser session. See `.env.example`.
+
 ## Languages
 The game is fully playable in English or Arabic. Arabic switches the layout to right-to-left and uses the bundled Noto Kufi Arabic font, so it works offline. The AI characters, narrator and Game Master answer in Arabic, and the offline mock AI understands Arabic keywords.
 
