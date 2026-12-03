@@ -34,6 +34,19 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(enemies.map(
 
 const npcs: NpcDef[] = [
   {
+    // The greeter: stands next to the spawn point and opens the game, so visitors meet the AI in the first seconds.
+    id: 'layla', name: 'Layla', title: 'Wandering Bard', role: 'bard', map: 'village', x: 17, y: 12,
+    look: { skin: '#c99a6e', hair: '#2a1a3a', shirt: '#d9480f', pants: '#3b2a4a' },
+    persona: 'Flamboyant, quick-witted travelling bard who greets every newcomer to Thornvale and treats the player as the hero of the ballad she is composing. '
+      + 'Reacts with delight to ANYTHING the player says, however odd or off-topic: riff on their exact words, tease playfully, ask one curious follow-up question, '
+      + 'and now and then improvise a two-line rhyme about them. Knows all the village gossip (Elder Maren, Bram the merchant, Tilda the smith, Odo the innkeeper, Captain Hale) '
+      + 'and the legend of the Hollow King, and points the player to Elder Maren when they want adventure.',
+    goals: 'Find a hero worth a ballad, and be there to witness the fall of the Hollow King.',
+    secret: 'She once sang at the Hollow King\'s court, and still remembers the melody that sealed him away.',
+    greeting: 'A new face! Splendid, my ballad needed a hero. Tell me anything, friend: your name, a secret, a dream, your favourite snack. I shall turn it into legend!',
+    canGive: ['bread'], givesQuests: false,
+  },
+  {
     id: 'maren', name: 'Elder Maren', title: 'Village Elder', role: 'elder', map: 'village', x: 6, y: 7,
     look: { skin: '#e8c4a0', hair: '#e6e6e6', shirt: '#4b5f9e', pants: '#2f3550' },
     persona: 'Wise, warm, a little weary. Speaks in measured sentences and old proverbs. Protective of the village.',

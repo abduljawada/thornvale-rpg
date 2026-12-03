@@ -1,5 +1,6 @@
 import { mapName, npcName, questObjectiveText, questReady, questTitle, t, xpToNext } from '@rpg/shared';
 import { useGame } from '../store.ts';
+import { LangSwitch } from './Lang.tsx';
 
 export function Bar({ value, max, color, label }: { value: number; max: number; color: string; label: string }) {
   return (
@@ -25,6 +26,7 @@ export function Hud() {
         <div className="gold">● {t('ui.gold', { n: p.gold })}{(game.inspiration ?? 0) > 0 && <span className="insp" title={t('ui.inspiredTip')}> · {t('ui.inspired')}</span>}</div>
       </div>
       <div className="hud-right">
+        <LangSwitch />
         <div className="panel map-name">{mapName(p.map)}<span className={`ai-dot ${ai.mode}`} title={ai.model ?? ai.mode}>{t(ai.mode === 'openai' ? 'ui.aiDot.openai' : ai.mode === 'mock' ? 'ui.aiDot.mock' : 'ui.aiDot.offline')}</span></div>
         {active.length > 0 && (
           <div className="panel tracker" onClick={() => setPanel('quests')}>

@@ -59,6 +59,9 @@ export function migrate(raw: any): GameState {
     s.world ??= {};
     s.inspiration ??= 0;
   }
+  // NPCs added after a save was made (e.g. the spawn greeter) need a state, or talking to them crashes.
+  s.npcs ??= {};
+  for (const id of Object.keys(NPCS)) s.npcs[id] ??= newNpcState();
   return s as GameState;
 }
 
