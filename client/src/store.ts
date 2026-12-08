@@ -3,14 +3,14 @@ import * as E from '@rpg/shared';
 import type { CheckedPlan, CheckResult, EncAction, EncResult, Encounter, EventKind, Foe, Fx, GameEvent, GameState, Lang, TalkContext, TalkOutcome } from '@rpg/shared';
 import { enemyName, getLang, joinAnd, mapName, npcGreeting, npcName, setLang, t } from '@rpg/shared';
 import * as api from './api.ts';
-import { bus } from './game/bus.ts';
+import { bus, type TalkBubble } from './game/bus.ts';
 import { setSoundEnabled, sfx } from './sfx.ts';
 
 export type Panel = null | 'inventory' | 'quests' | 'character' | 'menu' | 'shop' | 'help';
 export type Mode = 'title' | 'explore' | 'dialogue' | 'encounter';
 export interface Line { from: 'player' | 'npc' | 'system'; text: string; kind?: EventKind }
 export interface Toast { id: number; kind: EventKind; text: string }
-export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; confirmImprov: boolean; lang: Lang }
+export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; lang: Lang }
 export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[]; opening?: boolean }
 export interface EncUi { enc: Encounter; log: Line[]; busy: boolean; rewards: GameEvent[]; intro: string }
 export type Tool = null | { kind: 'throw'; item: string } | { kind: 'target'; prop: string; verb: string };
@@ -28,7 +28,7 @@ const defaultLang = (): Lang => (navigator.language?.toLowerCase().startsWith('a
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
   try { saved = JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}'); } catch { /* corrupt or blocked storage: use defaults */ }
-  return { tone: 'classic', rating: 'family', sound: true, confirmImprov: true, lang: defaultLang(), ...saved };
+  return { tone: 'classic', rating: 'family', sound: true, lang: defaultLang(), ...saved };
 }
 
 /** Sets the shared translator's language and the page direction (Arabic is right-to-left). */
@@ -59,8 +59,8 @@ interface Store {
   save(slot: string): void;
   saves(): { slot: string; label: string }[];
   quitToTitle(): void;
-  /** Demo mode: wipes saves, the AI session and the visitor's language, and returns to the title screen. */
-  resetForNextVisitor(): void;
+  /** Demo mode: wipes saves and the AI session, resets the language to `lang`, and returns to the title screen. */
+  resetForNextVisitor(lang?: Lang): void;
   setSettings(s: Partial<Settings>): void;
   setPanel(p: Panel): void;
   toast(events: GameEvent[]): void;
@@ -222,15 +222,15 @@ export const useGame = create<Store>((set, get) => {
 
     quitToTitle() { autosave(); set({ mode: 'title', panel: null, dialogue: null, enc: null, improv: null }); },
 
-    resetForNextVisitor() {
+    resetForNextVisitor(lang: Lang = defaultLang()) {
       try {
         for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
       } catch { /* storage blocked: nothing was saved */ }
       api.newSession();
       set({ game: null, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false });
       // After clearing the game, so a language change has no open dialogue to re-greet.
-      // Sound, tone and rating are the operator's choice; the language is the visitor's.
-      get().setSettings({ lang: defaultLang() });
+      // Sound, tone and rating stay the operator's choice; the demo's language always starts at `lang`.
+      get().setSettings({ lang });
       get().init();
     },
 
@@ -278,7 +278,7 @@ export const useGame = create<Store>((set, get) => {
       if (lines.length) lines.push({ from: 'system', text: t('dlg.remembers', { npc: npcName(npcId) }), kind: 'info' });
       lines.push({ from: 'npc', text: ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again') : npcGreeting(npcId) });
       const suggestions = opening
-        ? [t('dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
+        ? [t(GREETER === npcId ? 'dlg.sug.name' : 'dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
         : [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
       if (opening) lines.push({ from: 'system', text: t('dlg.openingHint'), kind: 'info' });
       set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions, opening }, panel: null, improv: null, propMenu: null });
@@ -401,8 +401,10 @@ export const useGame = create<Store>((set, get) => {
         const res = await api.battleTalk({ enemyId: foe.enemyId, message: text.trim(), tone: get().settings.tone, mod: E.checkModifier(g) });
         const c = get().enc!;
         set({ enc: { ...c, busy: false } });
-        const r = E.spendAction(get().game!, c.enc, (ctx) => E.applyTalk(ctx, targetId, res.outcome as TalkOutcome, res.success));
-        const extra: Line[] = [{ from: 'npc', text: `${foe.name}: ${cleanReply(res.reply)}` }];
+        const r = E.spendAction(get().game!, c.enc, (ctx) => E.applyTalk(ctx, targetId, res.outcome as TalkOutcome, res.success), Math.random, true);
+        const spoken = cleanReply(res.reply);
+        bus.emit('enc-talk', { id: targetId, text: spoken } satisfies TalkBubble);
+        const extra: Line[] = [{ from: 'npc', text: `${foe.name}: ${spoken}` }];
         if (res.dc < 99) extra.push({ from: 'system', text: t('enc.speechCheck', { roll: res.roll, dc: res.dc, result: t(res.success ? 'check.success' : 'check.failure') }), kind: 'check' });
         afterEnc(r, extra);
       } catch (e: any) {
@@ -442,7 +444,8 @@ export const useGame = create<Store>((set, get) => {
         const res = await api.gmAct(E.buildScene(g, e), text.trim(), get().settings.tone);
         const plan = E.validatePlan(get().game!, get().enc?.enc ?? null, res.plan);
         upd({ phase: 'plan', id: res.id, plan });
-        if (!get().settings.confirmImprov && plan.feasible) await get().improvConfirm();
+        // If the GM understood the idea, roll and apply it without asking for a second confirmation.
+        if (plan.feasible) await get().improvConfirm();
       } catch (err: any) {
         upd({ phase: 'input', error: err?.message ?? t('gm.unavailable') });
       }

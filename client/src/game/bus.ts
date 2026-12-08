@@ -7,5 +7,8 @@ export type Fx =
   | { type: 'enemy-defeated' }
   | { type: 'enemy-fled' };
 
+/** A reply from combat Talk, shown as a speech bubble above the enemy in the world. */
+export interface TalkBubble { id: string; text: string }
+
 /** Event bus between React/store and Phaser scenes. */
 export const bus = new Phaser.Events.EventEmitter();

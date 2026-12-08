@@ -3,8 +3,8 @@ import qrcode from 'qrcode-generator';
 /**
  * Booth demo mode. Turn it on with `?demo` in the URL or `VITE_DEMO=1` at build time.
  * - F9 resets to a fresh game for the next visitor (saves, AI session, language).
- * - After `idle` seconds with no input it resets on its own and shows the attract screen.
- * - `VITE_DEMO_QR_URL` (build time) puts a QR code on the title and attract screens.
+ * - After `idle` seconds with no input it resets on its own and starts a fresh English game.
+ * - `VITE_DEMO_QR_URL` (build time) puts a QR code on the title screen.
  */
 const params = new URLSearchParams(location.search);
 const env = import.meta.env;

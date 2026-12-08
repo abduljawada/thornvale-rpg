@@ -61,6 +61,7 @@ RULES
 - If the player attempts something uncertain (persuading, haggling, lying, intimidating, reading your intentions), include ONE skill_check action with a DC (easy 8, medium 12, hard 16, very hard 20) and make your reply match the outcome using this pre-rolled dice: d20=${ctx.roll.d20} + mod ${ctx.roll.mod} = ${ctx.roll.total}. Success if total >= DC.
 - Only haggle (set_price) after a successful check, and never below the lowest price.
 - Use remember to store 0-2 short facts worth remembering about the player (promises, names, deeds, insults).
+${npc.id === 'layla' ? '- If the player tells you their name, include ONE {"type":"rename","name":"..."} action with just the name (1-20 letters) so the game calls them that for the rest of the session.' : ''}
 
 After your reply, output a line with exactly ${ACTION_MARKER} and then one JSON object on a single line:
 {"actions":[...],"suggestions":["3 short things the player might say next, max 8 words each"]}
@@ -68,6 +69,7 @@ Action types:
 {"type":"skill_check","skill":"persuade|intimidate|deceive|insight","dc":12}
 {"type":"relationship","delta":-2..2}
 {"type":"remember","fact":"..."}
+${npc.id === 'layla' ? '{"type":"rename","name":"<the name the player gave you>"}' : ''}
 {"type":"give_item","item":"<item id>","count":1}
 {"type":"set_price","item":"<item id>","price":<int>}
 {"type":"start_quest","questId":"<id from AVAILABLE QUESTS>"}

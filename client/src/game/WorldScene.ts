@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import * as E from '@rpg/shared';
 import { availableQuestsFor, ENEMIES, MAIN_QUEST, MAPS, NPCS, questReady, type Encounter, type Foe, type Fx, type MapWorld } from '@rpg/shared';
 import { useGame, type EncEnd, type Tool } from '../store.ts';
-import { bus } from './bus.ts';
+import { bus, type TalkBubble } from './bus.ts';
 import { ensureTextures, TILE, tileKey } from './textures.ts';
 
 /** Canvas text font: Arabic needs a font with Arabic glyphs; English keeps the pixel-ish monospace look. */
@@ -48,6 +48,8 @@ export class WorldScene extends Phaser.Scene {
   private lastTool: Tool = null;
   private fxQueue: Promise<void> = Promise.resolve();
   private prompt!: Phaser.GameObjects.Text;
+  private bubble?: Phaser.GameObjects.Container;
+  private bubbleFor?: Phaser.GameObjects.Sprite;
   private promptProp: string | null = null;
   private mapId = '';
   private invulnUntil = 0;
@@ -117,10 +119,12 @@ export class WorldScene extends Phaser.Scene {
     const onStart = (enc: Encounter) => this.onEncStart(enc);
     const onFx = (fx: Fx[]) => { this.fxQueue = this.fxQueue.then(() => this.playFx(fx)); };
     const onEnd = (end: EncEnd) => this.onEncEnd(end);
-    bus.on('enc-start', onStart); bus.on('enc-fx', onFx); bus.on('enc-end', onEnd);
+    const onTalk = (msg: TalkBubble) => this.showBubble(msg);
+    bus.on('enc-start', onStart); bus.on('enc-fx', onFx); bus.on('enc-end', onEnd); bus.on('enc-talk', onTalk);
     this.events.once('shutdown', () => {
       this.scale.off('resize', fit);
-      bus.off('enc-start', onStart); bus.off('enc-fx', onFx); bus.off('enc-end', onEnd);
+      bus.off('enc-start', onStart); bus.off('enc-fx', onFx); bus.off('enc-end', onEnd); bus.off('enc-talk', onTalk);
+      this.hideBubble();
     });
     this.updateMarkers();
   }
@@ -262,12 +266,14 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private onEncStart(enc: Encounter): void {
+    this.hideBubble();
     for (const u of enc.units) this.spriteFor(u.id)?.setPosition(center(u.x), center(u.y)).setAlpha(1);
     this.player.setTexture('char:player:0');
     this.lastEnc = null;
   }
 
   private onEncEnd(end: EncEnd): void {
+    this.hideBubble();
     const st = useGame.getState();
     const now = this.time.now;
     this.invulnUntil = now + 2500;
@@ -299,6 +305,30 @@ export class WorldScene extends Phaser.Scene {
   private float(x: number, y: number, text: string, color: string, big = false): void {
     const t = this.add.text(x, y - 18, text, { fontFamily: FONT(), fontSize: big ? '16px' : '12px', color, stroke: '#000', strokeThickness: 3, fontStyle: 'bold' }).setOrigin(0.5).setDepth(400).setResolution(2);
     this.tweens.add({ targets: t, y: t.y - 22, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+  }
+
+  /** Combat Talk replies appear above the enemy who said them, not just in the side log. */
+  private showBubble({ id, text }: TalkBubble): void {
+    const spr = this.spriteFor(id);
+    if (!spr || !spr.active || !text) return;
+    this.hideBubble();
+    const msg = text.length > 160 ? `${text.slice(0, 157)}…` : text;
+    const label = this.add.text(0, 0, msg, {
+      fontFamily: FONT(), fontSize: '11px', color: '#1a1526', backgroundColor: '#fff4d6',
+      padding: { x: 7, y: 5 }, wordWrap: { width: 170, useAdvancedWrap: true },
+      stroke: '#000', strokeThickness: 1,
+    }).setOrigin(0.5, 1).setResolution(2);
+    const tail = this.add.triangle(0, 0, -7, 0, 7, 0, 0, 9, 0xfff4d6).setStrokeStyle(1, 0x000000);
+    const box = this.add.container(spr.x, spr.y - 34, [label, tail]).setDepth(500);
+    this.bubble = box;
+    this.bubbleFor = spr;
+    this.time.delayedCall(6000, () => { if (this.bubble === box) this.hideBubble(); });
+  }
+
+  private hideBubble(): void {
+    this.bubble?.destroy();
+    this.bubble = undefined;
+    this.bubbleFor = undefined;
   }
 
   private async playFx(fx: Fx[]): Promise<void> {
@@ -382,6 +412,10 @@ export class WorldScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const st = useGame.getState();
     const dt = delta / 1000;
+    if (this.bubble) {
+      if (this.bubbleFor?.active) this.bubble.setPosition(this.bubbleFor.x, this.bubbleFor.y - 34);
+      else this.hideBubble();
+    }
     this.syncWorld();
     this.animateSurfaces(time);
     if ((this.markerT += delta) > 500) { this.markerT = 0; this.updateMarkers(); }

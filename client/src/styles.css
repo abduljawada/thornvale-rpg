@@ -100,6 +100,7 @@ small, .muted { color: var(--muted); font-size: 0.85em; }
 
 @media (max-width: 760px) {
   .hud { width: 160px; } .hud-right { width: 170px; } .tracker { display: none; }
+  .connect-qr { width: 92px; padding: 4px; font-size: 9px; } .connect-qr img { width: 80px; height: 80px; } .connect-qr small { display: none; }
   .battle-bottom { grid-template-columns: 1fr; } .hero-card { display: none; }
   .shop-cols, .rels { grid-template-columns: 1fr; }
 }
@@ -150,15 +151,10 @@ html[lang="ar"] .bar span { font-size: 10.5px; }
 .demo-qr { margin: 4px auto 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .demo-qr img { width: 112px; height: 112px; image-rendering: pixelated; background: #fff; border-radius: 4px; }
 .demo-qr figcaption { font-size: 12px; color: var(--muted); }
-.attract { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; cursor: pointer;
-  background: radial-gradient(circle at 50% 35%, #4a3596, #0d0b14 72%); }
-.attract-card { text-align: center; display: flex; flex-direction: column; gap: 18px; width: min(640px, 92vw); }
-.attract h1 { font-family: monospace; font-size: 64px; margin: 0; color: var(--accent); text-shadow: 4px 4px 0 #5b3fbf; }
-.attract .title-logo { width: 520px; }
-.attract .title-emblem { width: 96px; }
-.attract-pitch { font-size: 30px; margin: 0; min-height: 1.4em; color: #fff; animation: attract-in 0.6s ease-out; }
-.attract-press { font-size: 18px; margin: 12px 0 0; color: var(--accent); animation: attract-pulse 1.6s ease-in-out infinite; }
-.attract-qr { position: absolute; bottom: 24px; inset-inline-end: 24px; margin: 0; }
-.attract-qr img { width: 144px; height: 144px; }
-@keyframes attract-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes attract-pulse { 50% { opacity: 0.35; } }
+
+/* ---------- LinkedIn QR during play ---------- */
+.connect-qr { position: absolute; top: 50%; inset-inline-end: 10px; transform: translateY(-50%); z-index: 5; width: 150px; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-decoration: none; color: #fff; font-size: 11px; line-height: 1.25; background: #0d0b14cc; border: 1px solid #ffffff2e; border-radius: 6px; }
+.connect-qr:hover, .connect-qr:focus-visible { background: #241d3eeb; border-color: var(--accent); }
+.connect-qr img { width: 128px; height: 128px; image-rendering: pixelated; background: #fff; border-radius: 3px; }
+.connect-qr small { font-size: 9px; color: var(--muted); overflow-wrap: anywhere; }
+

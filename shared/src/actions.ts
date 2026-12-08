@@ -16,6 +16,7 @@ export type NewQuest = z.infer<typeof NewQuestSchema>;
 export const NpcActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('skill_check'), skill: z.enum(['persuade', 'intimidate', 'deceive', 'insight']), dc: z.number().int() }),
   z.object({ type: z.literal('relationship'), delta: z.number().int() }),
+  z.object({ type: z.literal('rename'), name: str(20) }),
   z.object({ type: z.literal('remember'), fact: str(160) }),
   z.object({ type: z.literal('give_item'), item: z.string(), count: z.number().int().default(1) }),
   z.object({ type: z.literal('set_price'), item: z.string(), price: z.number().int() }),

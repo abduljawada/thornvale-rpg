@@ -51,28 +51,40 @@ test('demo mode: F9 resets to a fresh game for the next visitor', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('demo mode: idle auto-resets and shows the attract screen', async ({ page }) => {
-  await page.goto('/?demo&idle=3');
+test('demo mode: idle auto-resets straight into an English game', async ({ page }) => {
+  await page.goto('/?demo&idle=8');
   await startGame(page, 'Wanderer');
+  // A visitor who switched to Arabic gets English back when the booth resets.
+  await page.locator('.lang-switch').click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-  const attract = page.locator('.attract');
-  await expect(attract).toBeVisible({ timeout: 10_000 });
-  expect(await saveKeys(page)).toEqual([]);
-  await expect(page.locator('.app')).toHaveCount(0);
-
-  // Any key wakes it to the title screen without typing into the name box.
-  await page.keyboard.press('a');
-  await expect(attract).toHaveCount(0);
-  await expect(page.locator('.title')).toBeVisible();
-  await expect(page.getByPlaceholder(/name/i)).toHaveValue('');
+  // No attract or title screen: the idle timer starts a fresh English game on its own.
+  await expect.poll(() => page.evaluate(() => window.__store.getState().game?.player.name), { timeout: 15_000 }).toBe('Hero');
+  // The visitor's manual save is wiped (the fresh game writes its own auto-save).
+  expect(await saveKeys(page)).not.toContain('thornvale-save-1');
+  await expect(page.locator('.title')).toHaveCount(0);
+  await expect(page.locator('.app canvas')).toBeVisible();
+  await expect(page.locator('.dialogue')).toBeVisible();
+  await expect(page.getByPlaceholder(/name/i)).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
-test('no demo flag: no attract screen and F9 does nothing', async ({ page }) => {
+test('demo mode: the name given to Layla becomes the hero name', async ({ page }) => {
+  await page.goto('/?demo');
+  await startGame(page, '');
+  await expect.poll(() => page.evaluate(() => window.__store.getState().game?.player.name)).toBe('Hero');
+
+  await page.locator('.dlg-input input').fill('My name is Sam');
+  await page.locator('.dlg-input button.primary').click();
+  await expect.poll(() => page.evaluate(() => window.__store.getState().game?.player.name)).toBe('Sam');
+  await expect(page.locator('.dlg-log')).toContainText('Sam');
+});
+
+test('no demo flag: no idle reset and F9 does nothing', async ({ page }) => {
   await page.goto('/?idle=1');
   await startGame(page, 'Normal');
   await page.keyboard.press('F9');
   await page.waitForTimeout(1500);
   await expect(page.locator('.app canvas')).toBeVisible();
-  await expect(page.locator('.attract')).toHaveCount(0);
   expect(await saveKeys(page)).toContain('thornvale-save-1');
 });

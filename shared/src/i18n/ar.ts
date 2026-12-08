@@ -5,6 +5,7 @@ import type { Msg } from './index.ts';
 export const ar: Record<MsgKey, Msg> = {
   and: 'و',
   'hero.default': 'البطل',
+  'hero.renamed': 'ستناديك ليلى من الآن باسم {name}.',
 
   // ---------- engine ----------
   'xp.gain': '+{n} خبرة',
@@ -209,6 +210,7 @@ export const ar: Record<MsgKey, Msg> = {
   'dlg.sug.rumors': 'هل من شائعات هنا؟',
   'dlg.sug.about': 'حدّثني عن نفسك.',
   'dlg.openingHint': 'اكتب أي شيء تريده، بالعربية أو الإنجليزية، وستجيبك.',
+  'dlg.sug.name': 'اسمي …',
   'dlg.sug.song': 'اكتبي أغنية عني!',
   'dlg.sug.gossip': 'ما آخر الأخبار هنا؟',
   'dlg.sug.king': 'من هو الملك الأجوف؟',
@@ -228,11 +230,7 @@ export const ar: Record<MsgKey, Msg> = {
   'world.miss': 'خطأ',
 
   // ---------- UI ----------
-  'demo.press': 'اضغط أي زر أو المس الشاشة للعب',
   'demo.qr': 'امسح الرمز لتلعب في البيت',
-  'demo.pitch1': 'كل قروي هنا يؤدّي دوره ذكاء اصطناعي.',
-  'demo.pitch2': 'قل أي شيء، وسيجيبونك.',
-  'demo.pitch3': 'تفاوض لتنجو من القتال.',
   'ui.title': 'ثورنفيل',
   'ui.tagline': 'لعبة أدوار ثنائية الأبعاد، كل قروي فيها حيّ.',
   'ui.heroName': 'اسم بطلك',
@@ -377,7 +375,6 @@ export const ar: Record<MsgKey, Msg> = {
   'ui.imp.roll': 'ارمِ النرد!',
   'ui.imp.doIt': 'نفّذ',
   'ui.imp.rephrase': 'أعد الصياغة',
-  'ui.imp.showPlan': 'اعرض الخطة دائمًا قبل رمي النرد',
   'ui.imp.rolling': 'جارٍ رمي النرد…',
   'ui.imp.spendInsp': '★ أنفق الإلهام لإعادة الرمي',
   'ui.imp.accept': 'تقبّل الفشل',

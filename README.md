@@ -28,9 +28,9 @@ An AI call can never hang or error in front of the player. If the API errors, is
 
 ## Booth demo mode
 Open the game with `?demo` (e.g. http://localhost:8787/?demo), or build with `VITE_DEMO=1 npm run build` to make it the default.
-- **F9** resets to a fresh game for the next visitor: deletes all saves, starts a new AI session (fresh `SESSION_TOKEN_CAP` budget) and sets the language back to the browser default. Sound, tone and rating are kept. Works even with focus in a text box.
-- After 150 s with no input (`?idle=<seconds>` or `VITE_DEMO_IDLE_SECONDS`) it resets on its own and shows an attract screen that alternates English and Arabic. Any key or tap goes to the title screen.
-- `VITE_DEMO_QR_URL=https://…` (build time) shows a "Scan to play at home" QR code on the title and attract screens. Empty by default. The QR is generated in the browser, so it works offline.
+- **F9** resets to a fresh game for the next visitor: deletes all saves, starts a new AI session (fresh `SESSION_TOKEN_CAP` budget) and sets the language back to English. Sound, tone and rating are kept. Works even with focus in a text box.
+- After 150 s with no input (`?idle=<seconds>` or `VITE_DEMO_IDLE_SECONDS`) it resets in English and drops the next visitor straight into a fresh English game with Layla, skipping the title screen entirely. If they tell Layla their name ("My name is Sam" / "اسمي أحمد"), that becomes the hero's name for the rest of the session.
+- `VITE_DEMO_QR_URL=https://…` (build time) shows a "Scan to play at home" QR code on the title screen. Empty by default. The QR is generated in the browser, so it works offline.
 
 Everything runs client-side, so demo mode works with the server on the offline AI.
 

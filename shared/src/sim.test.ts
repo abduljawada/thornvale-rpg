@@ -80,6 +80,15 @@ describe('encounters on the map', () => {
     if (r.enc.order[r.enc.turn] === 'player' && r.enc.acted) expect(again.ok).toBe(false);
   });
 
+  it('an attack ends the turn even when movement is left', () => {
+    let { state, enc } = fight();
+    ({ state, enc } = encounterAction(state, enc, { type: 'move', x: 5, y: 18 }));
+    expect(enc.moveLeft).toBeGreaterThan(0);
+    ({ state, enc } = encounterAction(state, enc, { type: 'attack', target: 'k1' }, fixed(0.2)));
+    expect(enc.over).toBeFalsy();
+    expect(enc.round).toBe(2);
+  });
+
   it('unknown actions are rejected without spending the turn', () => {
     const { state, enc } = fight();
     const r = encounterAction(state, enc, { type: 'nope' } as never);
@@ -118,6 +127,7 @@ describe('encounters on the map', () => {
     expect(take.ok).toBe(true);
     expect(take.state.player.inventory.torch).toBe(1);
     expect(take.enc.acted).toBe(false);
+    expect(take.enc.round).toBe(enc.round); // a free interaction does not pass the turn
     const t = encounterAction(take.state, take.enc, { type: 'throw', item: 'torch', x: 15, y: 17 }, fixed(0.5));
     expect(t.ok).toBe(true);
     const skel = t.enc.units.find((u) => u.id === 'k1')!;

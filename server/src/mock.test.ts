@@ -36,6 +36,27 @@ describe('offline mock AI in Arabic', () => {
   });
 });
 
+describe('the greeter learns the visitor name offline', () => {
+  it('takes an English name and answers in English', () => {
+    const r = mockNpcReply(ctx('layla', 'My name is Sam!', 10, 'en'), 'en');
+    expect(r.actions).toContainEqual({ type: 'rename', name: 'Sam' });
+    expect(r.reply).toContain('Sam');
+  });
+
+  it('takes an Arabic name and answers in Arabic', () => {
+    const r = mockNpcReply(ctx('layla', 'اسمي أحمد', 10), 'ar');
+    expect(r.actions).toContainEqual({ type: 'rename', name: 'أحمد' });
+    expect(r.reply).toMatch(/[؀-ۿ]/);
+  });
+
+  it('only Layla renames, and a named hero is not renamed by a casual "I am"', () => {
+    expect(mockNpcReply(ctx('bram', 'My name is Sam', 10, 'en'), 'en').actions.some((a) => a.type === 'rename')).toBe(false);
+    const named = ctx('layla', "I'm Sam", 10, 'en');
+    named.player.name = 'Alice';
+    expect(mockNpcReply(named, 'en').actions.some((a) => a.type === 'rename')).toBe(false);
+  });
+});
+
 describe('prompt language rule', () => {
   it('is empty for English and names Arabic output plus a glossary for Arabic', () => {
     expect(langRule('en', 'x')).toBe('');

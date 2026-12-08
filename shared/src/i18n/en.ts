@@ -2,6 +2,7 @@
 export const en = {
   and: 'and',
   'hero.default': 'Hero',
+  'hero.renamed': 'Layla will call you {name} from now on.',
 
   // ---------- engine ----------
   'xp.gain': '+{n} XP',
@@ -206,6 +207,7 @@ export const en = {
   'dlg.sug.rumors': 'Any rumors around here?',
   'dlg.sug.about': 'Tell me about yourself.',
   'dlg.openingHint': 'Type anything you like, in English or Arabic. She will answer.',
+  'dlg.sug.name': 'My name is …',
   'dlg.sug.song': 'Write a song about me!',
   'dlg.sug.gossip': "What's the gossip here?",
   'dlg.sug.king': 'Who is the Hollow King?',
@@ -225,11 +227,7 @@ export const en = {
   'world.miss': 'miss',
 
   // ---------- UI ----------
-  'demo.press': 'Press any key or tap to play',
   'demo.qr': 'Scan to play at home',
-  'demo.pitch1': 'Every villager is played by an AI.',
-  'demo.pitch2': 'Say anything. They answer.',
-  'demo.pitch3': 'Talk your way out of a fight.',
   'ui.title': 'Thornvale',
   'ui.tagline': 'A 2D RPG where every villager is alive.',
   'ui.heroName': "Your hero's name",
@@ -374,7 +372,6 @@ export const en = {
   'ui.imp.roll': 'Roll!',
   'ui.imp.doIt': 'Do it',
   'ui.imp.rephrase': 'Rephrase',
-  'ui.imp.showPlan': 'Always show the plan before rolling',
   'ui.imp.rolling': 'Rolling…',
   'ui.imp.spendInsp': '★ Spend Inspiration to reroll',
   'ui.imp.accept': 'Accept failure',

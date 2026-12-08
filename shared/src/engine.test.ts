@@ -82,6 +82,14 @@ describe('npc actions (LLM proposes, engine decides)', () => {
     expect(s.player.inventory.elder_amulet).toBe(1);
   });
 
+  it('only the greeter can rename the hero, and the name is sanitised', () => {
+    const other = applyNpcActions(newGame(), 'bram', [{ type: 'rename', name: 'Sam' }], roll(10));
+    expect(other.state.player.name).toBe('Hero');
+    const r = applyNpcActions(newGame(), 'layla', [{ type: 'rename', name: '  Sam   the <bold>  ' }], roll(10));
+    expect(r.state.player.name).toBe('Sam the bold');
+    expect(r.events.some((e) => e.text.includes('Sam the bold'))).toBe(true);
+  });
+
   it('only allows hostility from npcs that can fight', () => {
     expect(applyNpcActions(newGame(), 'maren', [{ type: 'become_hostile' }], roll(1)).hostile).toBeUndefined();
     expect(applyNpcActions(newGame(), 'finn', [{ type: 'become_hostile' }], roll(1)).hostile).toBe('bandit');

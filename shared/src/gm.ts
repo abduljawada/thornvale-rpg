@@ -223,7 +223,8 @@ export function validatePlan(state: GameState, enc: Encounter | null, plan: GmPl
   let reason = plan.reason;
   if (plan.feasible && !feasible) reason = t('gm.noWay');
   if (enc && enc.acted) { feasible = false; reason = t('enc.actionUsed'); }
-  return { ...plan, feasible, reason, on_success, on_failure, dc, budget, dropped, repeats, check: plan.check ? { ...plan.check, dc } : null };
+  // Improvisation is the player's chance to be clever: give it advantage so it usually lands.
+  return { ...plan, feasible, reason, on_success, on_failure, dc, budget, dropped, repeats, check: plan.check ? { ...plan.check, dc, advantage: true } : null };
 }
 
 // ---------- resolution ----------

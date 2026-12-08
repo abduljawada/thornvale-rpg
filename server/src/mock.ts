@@ -30,6 +30,7 @@ const KW = {
 const EN = {
   tag: '[mock AI] ',
   gmTag: '[mock GM] ',
+  nameReply: 'A fine name for a hero — {name}! I shall put it in the ballad.',
   thanks: 'You actually did it! Here, take this as thanks.',
   haggleWin: "Alright, alright. For you, the {item} goes for {price} gold. Don't tell anyone.",
   haggleLose: 'Ha! Nice try. My prices are fair as they are.',
@@ -94,6 +95,7 @@ const EN = {
 const AR: typeof EN = {
   tag: '[ذكاء محاكى] ',
   gmTag: '[مدير محاكى] ',
+  nameReply: 'اسم يليق ببطل — {name}! سأضعه في الأغنية.',
   thanks: 'لقد فعلتها حقًا! تفضّل، خذ هذا عربون شكر.',
   haggleWin: 'حسنًا، حسنًا. لأجلك فقط، {item} بـ{price} ذهب. لا تخبر أحدًا.',
   haggleLose: 'ها! محاولة لطيفة. أسعاري عادلة كما هي.',
@@ -159,6 +161,15 @@ type Key = keyof typeof EN;
 const fill = (s: string, p: Record<string, string | number> = {}) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k] ?? ''));
 const tm = (lang: Lang) => (k: Key, p?: Record<string, string | number>) => fill((lang === 'ar' ? AR : EN)[k], p);
 
+/** The name a visitor tells the greeter, in either language, when the AI is offline. */
+const STRONG_NAME = /(?:my name is|they call me|call me|name's|اسمي|ناديني|يسمونني)\s+([^\s,.!?;:،؟]+(?:\s+[^\s,.!?;:،؟]+)?)/iu;
+const WEAK_NAME = /(?:i am|i'm|أنا)\s+([^\s,.!?;:،؟]+(?:\s+[^\s,.!?;:،؟]+)?)/iu;
+function givenName(msg: string, current: string): string {
+  const m = STRONG_NAME.exec(msg) ?? (['Hero', 'البطل'].includes(current) ? WEAK_NAME.exec(msg) : null);
+  if (!m) return '';
+  return m[1].replace(/^(?:the|a|an|ال)\s+/iu, '').replace(/[^\p{L}\p{N} '-]/gu, '').trim().slice(0, 20);
+}
+
 /** Offline rule-based stand-in for the LLM so the game is playable without an API key. */
 export function mockNpcReply(ctx: TalkContext, lang: Lang = 'en'): { reply: string; actions: NpcAction[]; suggestions: string[] } {
   const T = tm(lang);
@@ -167,8 +178,12 @@ export function mockNpcReply(ctx: TalkContext, lang: Lang = 'en'): { reply: stri
   const actions: NpcAction[] = [];
   const seed = ctx.roll.d20 + msg.length;
   let reply = '';
+  const name = ctx.npcId === 'layla' ? givenName(ctx.message, ctx.player.name) : '';
   const ready = ctx.quests.filter((q) => q.ready && q.giver === npc.id);
-  if (ready.length) {
+  if (name) {
+    actions.push({ type: 'rename', name });
+    reply = T('nameReply', { name });
+  } else if (ready.length) {
     for (const q of ready) actions.push({ type: 'complete_quest', questId: q.id });
     reply = T('thanks');
     actions.push({ type: 'relationship', delta: 1 });

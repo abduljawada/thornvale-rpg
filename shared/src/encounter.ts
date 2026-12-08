@@ -597,7 +597,8 @@ export function encounterAction(state: GameState, encIn: Encounter, a: EncAction
       c.events.push({ kind: 'warn', text: t('enc.unknownMove') });
       return res(false);
   }
-  if (!enc.over && (a.type === 'end' || (enc.acted && enc.moveLeft === 0))) endPlayerTurn(c);
+  // An action spends the whole turn; only movement and free interactions may follow it.
+  if (!enc.over && (a.type === 'end' || enc.acted)) endPlayerTurn(c);
   return res(ok);
 }
 

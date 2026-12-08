@@ -3,6 +3,7 @@ import { t } from '@rpg/shared';
 import emblemUrl from '../assets/thornvale-emblem.svg';
 import logoUrl from '../assets/thornvale-logo.svg';
 import { useGame } from '../store.ts';
+import { LinkedInQr } from './Connect.tsx';
 import { DemoLayer, DemoQr } from './Demo.tsx';
 import { Dialogue } from './Dialogue.tsx';
 import { EncounterUi, ImprovCard, PropMenu } from './Encounter.tsx';
@@ -87,6 +88,7 @@ export function App() {
   return (
     <div className="app">
       <DemoLayer />
+      <LinkedInQr />
       <GameCanvas key={s.game.createdAt} />
       {s.mode !== 'encounter' && <Hud />}
       {s.mode === 'dialogue' && <Dialogue />}

@@ -171,7 +171,7 @@ export function describeOp(game: GameState, op: GmOp): string {
 
 /** The Improvise flow: describe → GM plan + odds → roll → result. */
 export function ImprovCard() {
-  const { improv, game, improvAsk, improvConfirm, improvReroll, improvApply, closeImprov, openImprov, settings, setSettings } = useGame();
+  const { improv, game, improvAsk, improvConfirm, improvReroll, improvApply, closeImprov, openImprov } = useGame();
   const [text, setText] = useState(improv?.text ?? '');
   useEffect(() => { if (improv?.phase === 'input' && improv.text) setText(improv.text); }, [improv?.phase, improv?.text]);
   if (!improv || !game) return null;
@@ -226,7 +226,6 @@ export function ImprovCard() {
                   <button onClick={() => openImprov(improv.text)}>{t('ui.imp.rephrase')}</button>
                   <button onClick={closeImprov}>{t('ui.cancel')}</button>
                 </div>
-                <label className="enc-hint"><input type="checkbox" checked={settings.confirmImprov} onChange={(e) => setSettings({ confirmImprov: e.target.checked })} /> {t('ui.imp.showPlan')}</label>
               </>
             )}
           </>

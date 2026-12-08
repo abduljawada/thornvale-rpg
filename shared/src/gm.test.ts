@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mockGmPlan } from '../../server/src/mock.ts';
 import { player, startEncounter } from './encounter.ts';
 import { newGame } from './engine.ts';
-import { buildScene, metaRefusal, parsePlan, resolvePlan, validatePlan } from './gm.ts';
+import { buildScene, metaRefusal, parsePlan, resolvePlan, rollCheck, validatePlan } from './gm.ts';
 import { key } from './sim.ts';
 
 const fixed = (v: number) => () => v;
@@ -26,6 +26,20 @@ describe('AI game master', () => {
     expect(r.check?.success).toBe(true);
     expect(r.state.world.dungeon.surfaces[key(16, 18)]?.kind).toBe('fire');
     expect(r.enc!.acted || r.enc!.order[r.enc!.turn] !== 'player').toBe(true);
+  });
+
+  it('improvised checks get advantage, raising the chance of success', () => {
+    const { state, enc } = cryptFight();
+    const plan = parsePlan({
+      interpretation: 'x', feasible: true, check: { ability: 'dex', dc: 12 },
+      on_success: [{ op: 'interact', prop: 'd_t4', verb: 'knock_down', x: 14, y: 15 }], on_failure: [],
+    })!;
+    const checked = validatePlan(state, enc, plan);
+    expect(checked.check?.advantage).toBe(true);
+    const noAdv = rollCheck(state, { ...checked, check: { ...checked.check!, advantage: false } }, [5, 18])!;
+    const withAdv = rollCheck(state, checked, [5, 18])!;
+    expect(withAdv.total).toBeGreaterThan(noAdv.total);
+    expect(withAdv.success).toBe(true);
   });
 
   it('drops invented props, missing items, far targets and over-budget effects', () => {

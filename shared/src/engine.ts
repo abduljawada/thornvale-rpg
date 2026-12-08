@@ -232,6 +232,15 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
       case 'relationship':
         relDelta += a.delta;
         break;
+      case 'rename': {
+        // Only the greeter learns who the visitor is; no other NPC can name the hero.
+        if (npcId !== 'layla') break;
+        const name = a.name.replace(/[^\p{L}\p{N} '-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+        if (!name) break;
+        s.player.name = name;
+        events.push({ kind: 'info', text: t('hero.renamed', { name }) });
+        break;
+      }
       case 'remember':
         ns.memory = [...ns.memory.filter((m) => m !== a.fact), a.fact].slice(-15);
         break;
