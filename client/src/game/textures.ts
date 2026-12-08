@@ -41,6 +41,68 @@ const HUMAN_TOP = ['........', '.hhhhhh.', 'hhhhhhhh', 'hssssssh', 'sesssses', '
 const HUMAN = [pad([...HUMAN_TOP, '.pp..pp.', '.pp..pp.', '.oo..oo.']), pad([...HUMAN_TOP, '.pp..pp.', 'pp....pp', 'oo....oo'])];
 const CROWN = pad(['k.kk.k.k', 'kkkkkkkk']);
 
+// ---------- player animation ----------
+// The hero is animated in four directions. Frames 0-3 are the walk cycle,
+// 4 is idle, 5 is a breathing frame and 6 is a blink.
+export type Facing = 'down' | 'up' | 'side';
+export const PLAYER_FRAMES = 7;
+const PLAYER_TOP: Record<Facing, string[]> = {
+  down: HUMAN_TOP,
+  up: [
+    '........', '.hhhhhh.', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', '.hhhhhh.', '..ssss..',
+    '.cccccc.', 'cccccccc', 'cccccccc', 'cccccccc', '.pppppp.',
+  ],
+  side: [
+    '........', '..hhhh..', '.hhhhhh.', '.hhhssss', '.hhsesss', '.hhsssss', '..ssmss.', '..ssss..',
+    '..ccccc.', '.ccccccc', '.ccccccs', '..ccccc.', '..ppppp.',
+  ],
+};
+const PLAYER_LEGS: Record<Facing, string[][]> = {
+  down: [
+    ['.pp..pp.', 'pp....pp', 'oo....oo'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+    ['.pp..pp.', '.pp..pp.', '.oo..oo.'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+  ],
+  up: [
+    ['.pp..pp.', 'pp....pp', 'oo....oo'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+    ['.pp..pp.', '.pp..pp.', '.oo..oo.'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+  ],
+  side: [
+    ['..pppp..', '.ppppp..', '.ooo.o..'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+    ['..pppp..', '..ppppp.', '..o.ooo.'],
+    ['..pppp..', '..pppp..', '..oooo..'],
+  ],
+};
+const PLAYER_IDLE_LEGS: Record<Facing, string[]> = {
+  down: ['.pp..pp.', '.pp..pp.', '.oo..oo.'],
+  up: ['.pp..pp.', '.pp..pp.', '.oo..oo.'],
+  side: ['..pppp..', '..pppp..', '..oooo..'],
+};
+
+/** One frame of the hero: a swaying, bobbing walk cycle plus breathing and blinking idle frames. */
+export function playerCanvas(look: Look, dir: Facing, frame: number): HTMLCanvasElement {
+  const [c, ctx] = mk(32, 32);
+  const pal: Pal = { h: look.hair, s: look.skin, e: look.eyes ?? '#1b1b1b', m: shade(look.skin, 0.75), c: look.shirt, b: '#3a2a1a', p: look.pants, o: '#2a1a10', k: '#f2d46b' };
+  const walking = frame <= 3;
+  // Contact frames lean into the step; passing frames lift the body a pixel.
+  const ox = walking && frame === 0 ? -1 : walking && frame === 2 ? 1 : 0;
+  const oy = walking && frame % 2 === 1 ? -1 : frame === 5 ? 1 : 0;
+  const legOy = walking ? oy : 0;
+  pattern(ctx, pad(PLAYER_TOP[dir]), pal, 2, ox, oy);
+  pattern(ctx, pad(walking ? PLAYER_LEGS[dir][frame] : PLAYER_IDLE_LEGS[dir]), pal, 2, ox, 26 + legOy);
+  if (frame === 6) {
+    // Blink: a one-pixel line over the eye cells.
+    ctx.fillStyle = pal.e;
+    if (dir === 'down') { ctx.fillRect(10, 9, 2, 1); ctx.fillRect(20, 9, 2, 1); }
+    else if (dir === 'side') ctx.fillRect(16, 9, 2, 1);
+  }
+  return c;
+}
+
 const SLIME = ['', '', '', '', '', '', '......gggg', '....gggggggg', '...gllgggggggg', '..glggggggggggg', '..gggeggggegggg', '..ggggggggggggg', '..gggggmmggggg', '...gggggggggg', '....dddddddd', ''];
 const WOLF = [
   ['', '', '', '', '...........gg', '..........gggg', '.........ggeggn', '.........gggggg', '.g......ggggg', '..ggggggggggg', '..gggggggggggg', '..gglgggggggg', '..gg.gg...gg.gg', '..gg.gg...gg.gg', '..dd.dd...dd.dd', ''],
@@ -198,9 +260,11 @@ export function ensureTextures(scene: Phaser.Scene): void {
     for (let v = 0; v < 3; v++) { const [c, ctx] = mk(32, 32); draw(ctx, v); tm.addCanvas(`tile:${ch}:${v}`, c); }
   }
   for (const f of [0, 1]) {
-    tm.addCanvas(`char:player:${f}`, humanCanvas(PLAYER_LOOK, f));
     for (const n of Object.values(NPCS)) tm.addCanvas(`char:${n.id}:${f}`, humanCanvas(n.look, f));
     for (const e of Object.keys(ENEMIES)) tm.addCanvas(`enemy:${e}:${f}`, enemyCanvas(e, f));
+  }
+  for (const dir of ['down', 'up', 'side'] as const) {
+    for (let f = 0; f < PLAYER_FRAMES; f++) tm.addCanvas(`char:player:${dir}:${f}`, playerCanvas(PLAYER_LOOK, dir, f));
   }
   for (const i of Object.keys(ITEMS)) tm.addCanvas(`item:${i}`, itemCanvas(i));
   for (const [k, draw] of Object.entries(PROP_DRAW)) { const [c, ctx] = mk(32, 32); draw(ctx); tm.addCanvas(`prop:${k}`, c); }
@@ -209,6 +273,6 @@ export function ensureTextures(scene: Phaser.Scene): void {
 
 const urlCache = new Map<string, string>();
 const cached = (k: string, f: () => HTMLCanvasElement) => { if (!urlCache.has(k)) urlCache.set(k, f().toDataURL()); return urlCache.get(k)!; };
-export const portraitUrl = (npcId: string) => cached(`p:${npcId}`, () => humanCanvas(npcId === 'player' ? PLAYER_LOOK : NPCS[npcId].look, 0));
+export const portraitUrl = (npcId: string) => cached(`p:${npcId}`, () => npcId === 'player' ? playerCanvas(PLAYER_LOOK, 'down', 4) : humanCanvas(NPCS[npcId].look, 0));
 export const enemyUrl = (enemyId: string) => cached(`e:${enemyId}`, () => enemyCanvas(enemyId, 0));
 export const itemIconUrl = (itemId: string) => cached(`i:${itemId}`, () => itemCanvas(itemId));

@@ -3,7 +3,7 @@ import * as E from '@rpg/shared';
 import { availableQuestsFor, ENEMIES, MAIN_QUEST, MAPS, NPCS, questReady, type Encounter, type Foe, type Fx, type MapWorld } from '@rpg/shared';
 import { useGame, type EncEnd, type Tool } from '../store.ts';
 import { bus, type TalkBubble } from './bus.ts';
-import { ensureTextures, TILE, tileKey } from './textures.ts';
+import { ensureTextures, TILE, tileKey, type Facing } from './textures.ts';
 
 /** Canvas text font: Arabic needs a font with Arabic glyphs; English keeps the pixel-ish monospace look. */
 const FONT = () => (E.isRtl() ? "'Noto Kufi Arabic', sans-serif" : 'monospace');
@@ -56,6 +56,11 @@ export class WorldScene extends Phaser.Scene {
   private doorCooldown = 0;
   private lastTile = { x: -1, y: -1 };
   private walkT = 0;
+  private idleT = 0;
+  private lastStep = -1;
+  private facing: Facing = 'down';
+  private flipX = false;
+  private shadow!: Phaser.GameObjects.Ellipse;
   private markerT = 0;
   private touchTarget: Phaser.Math.Vector2 | null = null;
 
@@ -100,7 +105,8 @@ export class WorldScene extends Phaser.Scene {
       this.mobs.push({ spr, spawnId: s.id, enemyId: s.enemy, home: new Phaser.Math.Vector2(spr.x, spr.y), target: null, nextThink: 0, stunnedUntil: 0, boss: !!e.boss });
     }
 
-    this.player = this.add.sprite(center(g.player.x), center(g.player.y), 'char:player:0').setDepth(10 + g.player.y);
+    this.shadow = this.add.ellipse(center(g.player.x), center(g.player.y) + 13, 20, 7, 0x000000, 0.28).setDepth(9.9);
+    this.player = this.add.sprite(center(g.player.x), center(g.player.y), 'char:player:down:4').setDepth(10 + g.player.y);
     this.prompt = this.add.text(0, 0, E.t('world.talk'), { fontFamily: FONT(), fontSize: '10px', color: '#ffd23f', backgroundColor: '#000a', padding: { x: 3, y: 1 } }).setOrigin(0.5).setDepth(300).setVisible(false).setResolution(2);
 
     const cam = this.cameras.main;
@@ -268,7 +274,7 @@ export class WorldScene extends Phaser.Scene {
   private onEncStart(enc: Encounter): void {
     this.hideBubble();
     for (const u of enc.units) this.spriteFor(u.id)?.setPosition(center(u.x), center(u.y)).setAlpha(1);
-    this.player.setTexture('char:player:0');
+    this.setPlayerFrame(4);
     this.lastEnc = null;
   }
 
@@ -276,6 +282,7 @@ export class WorldScene extends Phaser.Scene {
     this.hideBubble();
     const st = useGame.getState();
     const now = this.time.now;
+    this.walkT = 0; this.idleT = 0; this.lastStep = -1;
     this.invulnUntil = now + 2500;
     for (const u of end.units) {
       if (u.id === E.PLAYER) continue;
@@ -331,6 +338,24 @@ export class WorldScene extends Phaser.Scene {
     this.bubbleFor = undefined;
   }
 
+  /** Sets the hero's current animation frame for the direction they face. */
+  private setPlayerFrame(frame: number): void {
+    this.player.setTexture(`char:player:${this.facing}:${frame}`);
+    this.player.setFlipX(this.facing === 'side' && this.flipX);
+  }
+
+  /** A small dust puff behind a footstep. */
+  private puff(x: number, y: number): void {
+    const p = this.add.rectangle(x + Phaser.Math.Between(-3, 3), y, 3, 2, 0xd9cbb3, 0.5).setDepth(9.4);
+    this.tweens.add({ targets: p, y: y - 5, alpha: 0, duration: 320, ease: 'Sine.out', onComplete: () => p.destroy() });
+  }
+
+  /** The direction a move (dx, dy) implies for the hero. */
+  private faceMove(dx: number, dy: number): void {
+    if (Math.abs(dx) > Math.abs(dy)) { this.facing = 'side'; this.flipX = dx < 0; }
+    else if (dy !== 0) { this.facing = dy < 0 ? 'up' : 'down'; this.flipX = false; }
+  }
+
   private async playFx(fx: Fx[]): Promise<void> {
     for (const f of fx) {
       if (f.kind === 'world') continue;
@@ -339,9 +364,14 @@ export class WorldScene extends Phaser.Scene {
       switch (f.kind) {
         case 'move':
           for (const [x, y] of f.path) {
-            if (center(x) !== spr.x) spr.setFlipX(center(x) < spr.x);
+            if (spr === this.player) {
+              this.faceMove(center(x) - spr.x, center(y) - spr.y);
+              this.setPlayerFrame(Math.floor(this.walkT / 100) % 4);
+              this.walkT += 100;
+            } else if (center(x) !== spr.x) spr.setFlipX(center(x) < spr.x);
             await this.tween({ targets: spr, x: center(x), y: center(y), duration: 100 });
           }
+          if (spr === this.player) this.setPlayerFrame(4);
           break;
         case 'hit':
           this.float(spr.x, spr.y, `-${f.amount}`, f.id === E.PLAYER ? '#ff6b6b' : '#ffd23f', !!f.crit);
@@ -404,6 +434,7 @@ export class WorldScene extends Phaser.Scene {
       hp.fillStyle(0xe0445a, 1).fillRect(spr.x - w / 2, y, (w * Math.max(0, u.hp)) / u.maxHp, 3);
       if (Object.keys(u.statuses).length) hp.fillStyle(0xffd23f, 1).fillRect(spr.x + w / 2 + 2, y, 3, 3);
     }
+    this.shadow.setPosition(this.player.x, this.player.y + 13).setDepth(this.player.depth - 0.5);
     for (const mob of this.mobs) mob.spr.setTexture(`enemy:${mob.enemyId}:${Math.floor(time / 300 + mob.home.x) % 2}`);
   }
 
@@ -440,19 +471,34 @@ export class WorldScene extends Phaser.Scene {
       else { vx = Math.abs(dx) > 3 ? Math.sign(dx) : 0; vy = Math.abs(dy) > 3 ? Math.sign(dy) : 0; }
     }
     const moving = vx !== 0 || vy !== 0;
+    let stepped = false;
     if (moving) {
       const len = Math.hypot(vx, vy);
       const nx = this.player.x + (vx / len) * SPEED * dt;
       const ny = this.player.y + (vy / len) * SPEED * dt;
-      let moved = false;
-      if (this.canStand(nx, this.player.y)) { this.player.x = nx; moved = true; }
-      if (this.canStand(this.player.x, ny)) { this.player.y = ny; moved = true; }
-      if (!moved) this.touchTarget = null;
-      if (vx) this.player.setFlipX(vx < 0);
-      this.walkT += delta;
+      if (this.canStand(nx, this.player.y)) { this.player.x = nx; stepped = true; }
+      if (this.canStand(this.player.x, ny)) { this.player.y = ny; stepped = true; }
+      if (!stepped) this.touchTarget = null;
+      this.faceMove(vx, vy);
     }
-    this.player.setTexture(`char:player:${moving && Math.floor(this.walkT / 140) % 2 ? 1 : 0}`);
+    if (stepped) {
+      this.walkT += delta;
+      this.idleT = 0;
+      const step = Math.floor(this.walkT / 110) % 4;
+      if (step !== this.lastStep) {
+        this.lastStep = step;
+        if (step % 2 === 0) this.puff(this.player.x - Math.sign(vx) * 5, this.player.y + 12);
+      }
+      this.setPlayerFrame(step);
+    } else {
+      this.walkT = 0;
+      this.lastStep = -1;
+      this.idleT += delta;
+      // Breathe, and blink for the last 180 ms of every 4 s.
+      this.setPlayerFrame(this.idleT % 4000 > 3820 ? 6 : 4 + (Math.floor(this.idleT / 750) % 2));
+    }
     this.player.setDepth(10 + this.player.y / TILE);
+    this.shadow.setPosition(this.player.x, this.player.y + 13).setDepth(this.player.depth - 0.5);
 
     const { x: tx, y: ty } = feetTile(this.player.x, this.player.y);
     if (tx !== this.lastTile.x || ty !== this.lastTile.y) {
