@@ -7,26 +7,17 @@ export const MAPS: Record<string, MapDef> = {
     "name": "Thornvale Village",
     "tiles": [
       "TTTTTTTTTTTTTTT,,TTTTTTTTTTTTTTT",
-      "T..............,,..............T",
-      "T..RRRRRRR...F.,,..F.RRRRRRRR..T",
-      "T..HHHHHHH..T.F,,....HHHHHHHH..T",
+      "T......FF....F.,,..F...........T",
+      "T.FRRRRRRR....F,,....RRRRRRRR..T",
+      "T..HHHHHHH.FT..,,.F..HHHHHHHH..T",
       "T..HHHHHHH.....,,....HHHHHHHH..T",
-      "T..HHHdHHH.F...,,....HHHdHHHH..T",
-      "T.....,.....W..,,.......,..F...T",
-      "T.....,........,,.TF....,......T",
-      "T.F.F.,...T....,,.......,....T.T",
-      "T.....,........,,.......,......T",
+      "T..HHHdHHH.....,,....HHHdHHHH..T",
+      "T...F.,.....W..,,.......,......T",
+      "T..F..,...F....,,.T.....,......T",
+      "T.....,...T....,,.......,....T.T",
+      "T....F,...F....,,.......,..F..FT",
       "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
       "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
-      "T...F.,........,,.......,......T",
-      "T.W...,........,,..F....,......T",
-      "T..RRRRRRRF....,,.F..RRRRRRRR..T",
-      "T..HHHdHHH.~~~.,,....HHHdHHHH..T",
-      "T..HHHHHHH.~~~.,,....HHHHHHHH..T",
-      "T..HHHHHHH.~~~.,,....HHHHHHHH.FT",
-      "T.FF.F....F~~~.,,..T...........T",
-      "T.T.F..........,,....F.........T",
-      "T..............,,..............T",
       "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
     ],
     "doors": [
@@ -49,14 +40,14 @@ export const MAPS: Record<string, MapDef> = {
     "pickups": [],
     "start": {
       "x": 15,
-      "y": 12
+      "y": 10
     },
     "props": [
       {
         "id": "v_wb1",
         "kind": "water_barrel",
         "x": 13,
-        "y": 13
+        "y": 9
       },
       {
         "id": "v_cr1",
@@ -67,7 +58,7 @@ export const MAPS: Record<string, MapDef> = {
     ],
     "surfaces": [],
     "width": 32,
-    "height": 22
+    "height": 13
   },
   "forest": {
     "id": "forest",

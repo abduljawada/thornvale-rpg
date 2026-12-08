@@ -64,20 +64,16 @@ test('demo mode: idle auto-resets straight into an English game', async ({ page 
   expect(await saveKeys(page)).not.toContain('thornvale-save-1');
   await expect(page.locator('.title')).toHaveCount(0);
   await expect(page.locator('.app canvas')).toBeVisible();
-  await expect(page.locator('.dialogue')).toBeVisible();
+  await expect(page.locator('.dialogue')).toHaveCount(0);
   await expect(page.getByPlaceholder(/name/i)).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
-test('demo mode: the name given to Layla becomes the hero name', async ({ page }) => {
+test('demo mode: a new game starts in the world with the default hero name', async ({ page }) => {
   await page.goto('/?demo');
   await startGame(page, '');
   await expect.poll(() => page.evaluate(() => window.__store.getState().game?.player.name)).toBe('Hero');
-
-  await page.locator('.dlg-input input').fill('My name is Sam');
-  await page.locator('.dlg-input button.primary').click();
-  await expect.poll(() => page.evaluate(() => window.__store.getState().game?.player.name)).toBe('Sam');
-  await expect(page.locator('.dlg-log')).toContainText('Sam');
+  await expect(page.locator('.dialogue')).toHaveCount(0);
 });
 
 test('no demo flag: no idle reset and F9 does nothing', async ({ page }) => {

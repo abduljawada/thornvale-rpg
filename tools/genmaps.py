@@ -1,10 +1,11 @@
 """Generates shared/src/maps.generated.ts from simple drawing commands."""
 import json, random
 
-W, H = 32, 22
+W, H = 32, 22  # forest and dungeon; the village is shorter
+VW, VH = 32, 13
 
-def grid(fill):
-    return [[fill] * W for _ in range(H)]
+def grid(w, h, fill):
+    return [[fill] * w for _ in range(h)]
 
 def rect(g, x0, y0, x1, y1, c):
     for y in range(y0, y1 + 1):
@@ -12,48 +13,43 @@ def rect(g, x0, y0, x1, y1, c):
             g[y][x] = c
 
 def border(g, c):
-    for x in range(W):
-        g[0][x] = c; g[H - 1][x] = c
-    for y in range(H):
-        g[y][0] = c; g[y][W - 1] = c
+    h, w = len(g), len(g[0])
+    for x in range(w):
+        g[0][x] = c; g[h - 1][x] = c
+    for y in range(h):
+        g[y][0] = c; g[y][w - 1] = c
 
 def rows(g):
     return [''.join(r) for r in g]
 
 # ---------- village ----------
-v = grid('.')
+# Compact demo map: the two top building rows and the crossroads. The NPCs that
+# used to fill the lower half are gone, so there is no reason to keep it.
+v = grid(VW, VH, '.')
 border(v, 'T')
-rect(v, 15, 0, 16, H - 2, ',')
-rect(v, 1, 10, W - 2, 11, ',')
-for (x0, y0, x1, y1, dx) in [(3, 2, 9, 5, 6), (21, 2, 28, 5, 24), (3, 14, 9, 17, 6), (21, 14, 28, 17, 24)]:
+rect(v, 15, 0, 16, VH - 2, ',')
+rect(v, 1, 10, VW - 2, 11, ',')
+for (x0, y0, x1, y1, dx) in [(3, 2, 9, 5, 6), (21, 2, 28, 5, 24)]:
     rect(v, x0, y0, x1, y0, 'R')
     rect(v, x0, y0 + 1, x1, y1, 'H')
-    door_y = y1 if y0 < 10 else y0 + 1
-    v[door_y][dx] = 'd'
-    if y0 < 10:
-        rect(v, dx, y1 + 1, dx, 9, ',')
-    else:
-        rect(v, dx, 12, dx, y0, ',')
-        v[y0][dx] = 'R'
-rect(v, 11, 15, 13, 18, '~')
-v[13][2] = 'W'; v[6][12] = 'W'
+    v[y1][dx] = 'd'
+    rect(v, dx, y1 + 1, dx, 9, ',')
+v[6][12] = 'W'
 random.seed(7)
 for _ in range(26):
-    x, y = random.randint(1, W - 2), random.randint(1, H - 2)
+    x, y = random.randint(1, VW - 2), random.randint(1, VH - 2)
     if v[y][x] == '.':
         v[y][x] = 'F'
-for (x, y) in [(12, 3), (18, 7), (19, 18), (2, 19), (29, 8), (10, 8)]:
+for (x, y) in [(12, 3), (18, 7), (29, 8), (10, 8)]:
     v[y][x] = 'T'
-v[20][15] = ','; v[20][16] = ','
+v[0][15] = ','; v[0][16] = ','
 village = dict(id='village', name='Thornvale Village', tiles=rows(v),
     doors=[dict(x=15, y=0, to='forest', tx=15, ty=19), dict(x=16, y=0, to='forest', tx=16, ty=19)],
-    spawns=[], pickups=[], start=dict(x=15, y=12),
-    props=[dict(id='v_wb1', kind='water_barrel', x=13, y=13), dict(id='v_cr1', kind='crate', x=26, y=8)], surfaces=[])
-v[0][15] = ','; v[0][16] = ','
-village['tiles'] = rows(v)
+    spawns=[], pickups=[], start=dict(x=15, y=10),
+    props=[dict(id='v_wb1', kind='water_barrel', x=13, y=9), dict(id='v_cr1', kind='crate', x=26, y=8)], surfaces=[])
 
 # ---------- forest ----------
-f = grid('.')
+f = grid(W, H, '.')
 border(f, 'T')
 random.seed(42)
 for _ in range(110):
@@ -101,7 +97,7 @@ forest = dict(id='forest', name='Whisperwood', tiles=rows(f),
     surfaces=[dict(x=x, y=y, kind='oil') for (x, y) in [(20, 6), (21, 6), (22, 6), (22, 7), (23, 7)]])
 
 # ---------- dungeon ----------
-d = grid('#')
+d = grid(W, H, '#')
 rooms = [(2, 16, 7, 20), (11, 15, 20, 19), (24, 14, 29, 19), (2, 7, 9, 12), (22, 6, 29, 11), (11, 1, 20, 6)]
 for r in rooms:
     rect(d, *r, '=')
@@ -131,8 +127,8 @@ dungeon = dict(id='dungeon', name='The Hollow Crypt', tiles=rows(d),
 
 maps = {}
 for m in (village, forest, dungeon):
-    m['width'] = W; m['height'] = H
-    assert len(m['tiles']) == H and all(len(r) == W for r in m['tiles'])
+    m['width'] = len(m['tiles'][0]); m['height'] = len(m['tiles'])
+    assert all(len(r) == m['width'] for r in m['tiles'])
     maps[m['id']] = m
 
 with open('shared/src/maps.generated.ts', 'w') as fh:

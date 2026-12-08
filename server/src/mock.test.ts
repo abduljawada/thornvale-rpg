@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { newGame, type TalkContext } from '@rpg/shared';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { newGame, NPCS, type TalkContext } from '@rpg/shared';
 import { mockBattleTalk, mockNpcReply, stripMockTag } from './mock.ts';
 import { langRule } from './prompts.ts';
 
@@ -36,22 +36,25 @@ describe('offline mock AI in Arabic', () => {
   });
 });
 
-describe('the greeter learns the visitor name offline', () => {
+describe('an npc that learns the visitor name offline', () => {
+  beforeEach(() => { NPCS.maren.learnsName = true; });
+  afterEach(() => { delete NPCS.maren.learnsName; });
+
   it('takes an English name and answers in English', () => {
-    const r = mockNpcReply(ctx('layla', 'My name is Sam!', 10, 'en'), 'en');
+    const r = mockNpcReply(ctx('maren', 'My name is Sam!', 10, 'en'), 'en');
     expect(r.actions).toContainEqual({ type: 'rename', name: 'Sam' });
     expect(r.reply).toContain('Sam');
   });
 
   it('takes an Arabic name and answers in Arabic', () => {
-    const r = mockNpcReply(ctx('layla', 'اسمي أحمد', 10), 'ar');
+    const r = mockNpcReply(ctx('maren', 'اسمي أحمد', 10), 'ar');
     expect(r.actions).toContainEqual({ type: 'rename', name: 'أحمد' });
     expect(r.reply).toMatch(/[؀-ۿ]/);
   });
 
-  it('only Layla renames, and a named hero is not renamed by a casual "I am"', () => {
+  it('only such npcs rename, and a named hero is not renamed by a casual "I am"', () => {
     expect(mockNpcReply(ctx('bram', 'My name is Sam', 10, 'en'), 'en').actions.some((a) => a.type === 'rename')).toBe(false);
-    const named = ctx('layla', "I'm Sam", 10, 'en');
+    const named = ctx('maren', "I'm Sam", 10, 'en');
     named.player.name = 'Alice';
     expect(mockNpcReply(named, 'en').actions.some((a) => a.type === 'rename')).toBe(false);
   });

@@ -34,19 +34,6 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(enemies.map(
 
 const npcs: NpcDef[] = [
   {
-    // The greeter: stands next to the spawn point and opens the game, so visitors meet the AI in the first seconds.
-    id: 'layla', name: 'Layla', title: 'Wandering Bard', role: 'bard', map: 'village', x: 17, y: 12,
-    look: { skin: '#c99a6e', hair: '#2a1a3a', shirt: '#d9480f', pants: '#3b2a4a' },
-    persona: 'Flamboyant, quick-witted travelling bard who greets every newcomer to Thornvale and treats the player as the hero of the ballad she is composing. '
-      + 'Reacts with delight to ANYTHING the player says, however odd or off-topic: riff on their exact words, tease playfully, ask one curious follow-up question, '
-      + 'and now and then improvise a two-line rhyme about them. Knows all the village gossip (Elder Maren, Bram the merchant, Tilda the smith, Odo the innkeeper, Captain Hale) '
-      + 'and the legend of the Hollow King, and points the player to Elder Maren when they want adventure.',
-    goals: 'Find a hero worth a ballad, and be there to witness the fall of the Hollow King.',
-    secret: 'She once sang at the Hollow King\'s court, and still remembers the melody that sealed him away.',
-    greeting: 'A new face! Splendid, my ballad needed a hero. Tell me anything, friend: your name, a secret, a dream, your favourite snack. I shall turn it into legend!',
-    canGive: ['bread'], givesQuests: false,
-  },
-  {
     id: 'maren', name: 'Elder Maren', title: 'Village Elder', role: 'elder', map: 'village', x: 6, y: 7,
     look: { skin: '#e8c4a0', hair: '#e6e6e6', shirt: '#4b5f9e', pants: '#2f3550' },
     persona: 'Wise, warm, a little weary. Speaks in measured sentences and old proverbs. Protective of the village.',
@@ -63,24 +50,6 @@ const npcs: NpcDef[] = [
     secret: 'He secretly buys goods from Sly Finn the bandit.',
     greeting: 'Welcome, welcome, friend! Finest goods this side of the mountains!',
     canGive: ['bread'], givesQuests: true, shop: { stock: ['bread', 'potion', 'ether', 'torch', 'lamp_oil', 'water_flask'], maxDiscount: 0.3 },
-  },
-  {
-    id: 'tilda', name: 'Tilda', title: 'Blacksmith', role: 'smith', map: 'village', x: 6, y: 13,
-    look: { skin: '#c48a64', hair: '#b5462f', shirt: '#5a5a5a', pants: '#3a2a20' },
-    persona: 'Blunt, gruff, few words, proud of her craft. Respects strength and honesty; hates flattery.',
-    goals: 'Forge a legendary blade; needs goblin totems for the alloy she is experimenting with.',
-    secret: 'She is afraid of the dark and has never left the village.',
-    greeting: 'Hmph. Need something forged, or just here to stare at the anvil?',
-    canGive: [], givesQuests: true, shop: { stock: ['iron_sword', 'steel_sword', 'leather_armor', 'chain_mail'], maxDiscount: 0.15 },
-  },
-  {
-    id: 'odo', name: 'Odo', title: 'Innkeeper', role: 'inn', map: 'village', x: 24, y: 13,
-    look: { skin: '#f0cfa8', hair: '#3a2a1a', shirt: '#a0522d', pants: '#3c3c3c' },
-    persona: 'Kind, nervous, gossipy innkeeper who knows every rumor in the valley.',
-    goals: 'Keep travelers safe; worried about slimes clogging the well.',
-    secret: 'He waters down the ale.',
-    greeting: 'Oh! A guest! Rooms are warm, stew is hot. Mostly hot.',
-    canGive: ['bread'], givesQuests: true, restCost: 8,
   },
   {
     id: 'hale', name: 'Captain Hale', title: 'Village Guard', role: 'guard', map: 'village', x: 17, y: 2,

@@ -22,8 +22,6 @@ export interface ImprovUi {
 export interface EncEnd { outcome: string; units: { id: string; gone?: string; x: number; y: number; npcId?: string }[] }
 
 const SAVE_PREFIX = 'thornvale-save-';
-/** The NPC who greets a new game right at spawn (see data.ts). */
-export const GREETER = 'layla';
 const defaultLang = (): Lang => (navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en');
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
@@ -192,8 +190,6 @@ export const useGame = create<Store>((set, get) => {
       const game = E.newGame(name.trim().slice(0, 20) || t('hero.default'));
       set({ game, mode: 'explore', panel: null, dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
       autosave();
-      // Open on a conversation, not a help screen: the greeter invites the player to type anything.
-      if (E.NPCS[GREETER]) get().openDialogue(GREETER, true);
     },
 
     load(slot) {
@@ -278,7 +274,7 @@ export const useGame = create<Store>((set, get) => {
       if (lines.length) lines.push({ from: 'system', text: t('dlg.remembers', { npc: npcName(npcId) }), kind: 'info' });
       lines.push({ from: 'npc', text: ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again') : npcGreeting(npcId) });
       const suggestions = opening
-        ? [t(GREETER === npcId ? 'dlg.sug.name' : 'dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
+        ? [t(E.NPCS[npcId]?.learnsName ? 'dlg.sug.name' : 'dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
         : [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
       if (opening) lines.push({ from: 'system', text: t('dlg.openingHint'), kind: 'info' });
       set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions, opening }, panel: null, improv: null, propMenu: null });

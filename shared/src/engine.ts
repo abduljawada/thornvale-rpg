@@ -59,7 +59,7 @@ export function migrate(raw: any): GameState {
     s.world ??= {};
     s.inspiration ??= 0;
   }
-  // NPCs added after a save was made (e.g. the spawn greeter) need a state, or talking to them crashes.
+  // NPCs added after a save was made need a state, or talking to them crashes.
   s.npcs ??= {};
   for (const id of Object.keys(NPCS)) s.npcs[id] ??= newNpcState();
   return s as GameState;
@@ -233,8 +233,8 @@ export function applyNpcActions(state: GameState, npcId: string, actions: NpcAct
         relDelta += a.delta;
         break;
       case 'rename': {
-        // Only the greeter learns who the visitor is; no other NPC can name the hero.
-        if (npcId !== 'layla') break;
+        // Only an NPC marked as learning names can rename the hero (currently none is).
+        if (!npc.learnsName) break;
         const name = a.name.replace(/[^\p{L}\p{N} '-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
         if (!name) break;
         s.player.name = name;

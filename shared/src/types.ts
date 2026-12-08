@@ -40,6 +40,8 @@ export interface NpcDef {
   greeting: string;
   canGive: string[];
   givesQuests: boolean;
+  /** This NPC can learn the hero's name from conversation and rename them. */
+  learnsName?: boolean;
   shop?: { stock: string[]; maxDiscount: number };
   restCost?: number;
   fightAs?: string;

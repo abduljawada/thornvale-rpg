@@ -5,7 +5,7 @@ import type { Msg } from './index.ts';
 export const ar: Record<MsgKey, Msg> = {
   and: 'و',
   'hero.default': 'البطل',
-  'hero.renamed': 'ستناديك ليلى من الآن باسم {name}.',
+  'hero.renamed': 'من الآن اسمك {name}.',
 
   // ---------- engine ----------
   'xp.gain': '+{n} خبرة',

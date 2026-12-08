@@ -161,7 +161,7 @@ type Key = keyof typeof EN;
 const fill = (s: string, p: Record<string, string | number> = {}) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k] ?? ''));
 const tm = (lang: Lang) => (k: Key, p?: Record<string, string | number>) => fill((lang === 'ar' ? AR : EN)[k], p);
 
-/** The name a visitor tells the greeter, in either language, when the AI is offline. */
+/** The name a visitor tells an NPC, in either language, when the AI is offline. */
 const STRONG_NAME = /(?:my name is|they call me|call me|name's|اسمي|ناديني|يسمونني)\s+([^\s,.!?;:،؟]+(?:\s+[^\s,.!?;:،؟]+)?)/iu;
 const WEAK_NAME = /(?:i am|i'm|أنا)\s+([^\s,.!?;:،؟]+(?:\s+[^\s,.!?;:،؟]+)?)/iu;
 function givenName(msg: string, current: string): string {
@@ -178,7 +178,7 @@ export function mockNpcReply(ctx: TalkContext, lang: Lang = 'en'): { reply: stri
   const actions: NpcAction[] = [];
   const seed = ctx.roll.d20 + msg.length;
   let reply = '';
-  const name = ctx.npcId === 'layla' ? givenName(ctx.message, ctx.player.name) : '';
+  const name = npc.learnsName ? givenName(ctx.message, ctx.player.name) : '';
   const ready = ctx.quests.filter((q) => q.ready && q.giver === npc.id);
   if (name) {
     actions.push({ type: 'rename', name });

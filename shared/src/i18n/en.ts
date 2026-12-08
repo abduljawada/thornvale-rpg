@@ -2,7 +2,7 @@
 export const en = {
   and: 'and',
   'hero.default': 'Hero',
-  'hero.renamed': 'Layla will call you {name} from now on.',
+  'hero.renamed': 'From now on you are {name}.',
 
   // ---------- engine ----------
   'xp.gain': '+{n} XP',

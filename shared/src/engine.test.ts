@@ -21,16 +21,10 @@ describe('data integrity', () => {
     for (const n of Object.values(NPCS)) expect(BLOCKED_TILES.has(MAPS[n.map].tiles[n.y][n.x]), n.id).toBe(false);
   });
 
-  it('the greeter stands within a couple of tiles of the village start', () => {
-    const { start } = MAPS.village;
-    expect(NPCS.layla.map).toBe('village');
-    expect(Math.max(Math.abs(NPCS.layla.x - start.x), Math.abs(NPCS.layla.y - start.y))).toBeLessThanOrEqual(2);
-  });
-
   it('old saves get a state for NPCs added since', () => {
     const old = newGame('Old');
-    delete (old.npcs as Record<string, unknown>).layla;
-    expect(migrate(old).npcs.layla).toMatchObject({ relationship: 0, history: [] });
+    delete (old.npcs as Record<string, unknown>).maren;
+    expect(migrate(old).npcs.maren).toMatchObject({ relationship: 0, history: [] });
   });
 });
 
@@ -82,12 +76,17 @@ describe('npc actions (LLM proposes, engine decides)', () => {
     expect(s.player.inventory.elder_amulet).toBe(1);
   });
 
-  it('only the greeter can rename the hero, and the name is sanitised', () => {
+  it('only an npc that learns names can rename the hero, and the name is sanitised', () => {
     const other = applyNpcActions(newGame(), 'bram', [{ type: 'rename', name: 'Sam' }], roll(10));
     expect(other.state.player.name).toBe('Hero');
-    const r = applyNpcActions(newGame(), 'layla', [{ type: 'rename', name: '  Sam   the <bold>  ' }], roll(10));
-    expect(r.state.player.name).toBe('Sam the bold');
-    expect(r.events.some((e) => e.text.includes('Sam the bold'))).toBe(true);
+    NPCS.maren.learnsName = true;
+    try {
+      const r = applyNpcActions(newGame(), 'maren', [{ type: 'rename', name: '  Sam   the <bold>  ' }], roll(10));
+      expect(r.state.player.name).toBe('Sam the bold');
+      expect(r.events.some((e) => e.text.includes('Sam the bold'))).toBe(true);
+    } finally {
+      delete NPCS.maren.learnsName;
+    }
   });
 
   it('only allows hostility from npcs that can fight', () => {
@@ -112,8 +111,13 @@ describe('progression', () => {
   it('resting costs gold and heals', () => {
     const s = newGame();
     s.player.hp = 1;
-    const r = rest(s, 'odo');
-    expect(r.state.player.hp).toBe(r.state.player.maxHp);
-    expect(r.state.player.gold).toBe(22);
+    NPCS.maren.restCost = 8;
+    try {
+      const r = rest(s, 'maren');
+      expect(r.state.player.hp).toBe(r.state.player.maxHp);
+      expect(r.state.player.gold).toBe(22);
+    } finally {
+      delete NPCS.maren.restCost;
+    }
   });
 });

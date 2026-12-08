@@ -9,7 +9,7 @@ const playerPos = (page: Page) =>
     return p ? { x: p.x as number, y: p.y as number } : null;
   });
 
-test('new game opens on the greeter, switch language, talk, move, save and load (mock AI)', async ({ page }) => {
+test('new game, switch language, talk to an npc, move, save and load (mock AI)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -17,25 +17,32 @@ test('new game opens on the greeter, switch language, talk, move, save and load 
   await page.goto('/');
   await expect(page.locator('.ai-badge')).toHaveClass(/mock/);
 
-  // New game: the greeter at spawn opens the game with a conversation.
+  // New game starts straight in the world, with no forced conversation.
   await page.getByPlaceholder(/name/i).fill('Smoke');
   await page.getByRole('button', { name: /new game/i }).click();
   await expect(page.locator('.app canvas')).toBeVisible();
   await expect.poll(() => playerPos(page)).not.toBeNull();
   const dlg = page.locator('.dialogue');
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator('.dlg-name')).toHaveText('Layla');
-  await expect(dlg.locator('.line.system')).toContainText(/type anything/i);
+  await expect(dlg).toHaveCount(0);
 
-  // One tap switches to Arabic in-game and re-greets in Arabic; one more tap switches back.
+  // One tap switches to Arabic in-game and one more switches back.
   await page.locator('.lang-switch').click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(dlg.locator('.dlg-name')).toHaveText('ليلى');
   await page.locator('.lang-switch').click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-  await expect(dlg.locator('.dlg-name')).toHaveText('Layla');
 
-  // Talk to the greeter.
+  // The E key opens a conversation with a nearby NPC.
+  await page.evaluate(() => {
+    const w = (window as any).__game.scene.getScene('world');
+    const n = w.npcs.find((v: any) => v.id === 'maren') ?? w.npcs[0];
+    w.player.setPosition(n.spr.x, n.spr.y + 24);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press('e');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.dlg-name')).toHaveText('Elder Maren');
+
+  // Talk to the NPC.
   const input = dlg.locator('.dlg-input input');
   await expect(input).toBeEnabled();
   const npcLines = dlg.locator('.line.npc');
@@ -45,7 +52,7 @@ test('new game opens on the greeter, switch language, talk, move, save and load 
   await expect(dlg.locator('.line.player').last()).toContainText('What news');
   await expect(npcLines).toHaveCount(before + 1, { timeout: 20_000 });
   await expect(input).toBeEnabled({ timeout: 20_000 }); // streaming finished
-  const reply = (await npcLines.last().innerText()).replace('Layla:', '').trim();
+  const reply = (await npcLines.last().innerText()).replace('Elder Maren:', '').trim();
   expect(reply.length, `NPC reply should have text, got "${reply}"`).toBeGreaterThan(5);
   await dlg.getByRole('button', { name: /leave/i }).click();
   await expect(dlg).toHaveCount(0);
