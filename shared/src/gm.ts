@@ -321,7 +321,7 @@ export function suggestImprov(scene: GmScene): string[] {
   const out: string[] = [];
   const oil = scene.surfaces.filter((s) => s.kind === 'oil');
   const enemyOnOil = scene.enemies.find((e) => oil.some((o) => cheb(o.x, o.y, e.x, e.y) <= 1));
-  const fire = scene.props.find((p) => p.tags.includes('fire_source') && p.verbs.some((v) => v === 'knock_down' || v === 'kick_over'));
+  const fire = scene.props.find((p) => p.tags.includes('fire_source') && p.verbs.some((v) => v === 'knock_down' || v === 'kick_over' || v === 'kick'));
   if (fire && enemyOnOil) out.push(t(fire.verbs.includes('knock_down') ? 'gm.sug.knockIntoOil' : 'gm.sug.kickIntoOil', { prop: fire.name.toLowerCase(), enemy: enemyOnOil.name.toLowerCase() }));
   const chand = scene.props.find((p) => p.verbs.includes('cut_rope'));
   if (chand && scene.enemies.some((e) => cheb(e.x, e.y, chand.x, chand.y) <= 1)) out.push(t('gm.sug.chandelier'));

@@ -145,6 +145,18 @@ export const MAPS: Record<string, MapDef> = {
         "y": 28
       },
       {
+        "id": "v_ap1",
+        "kind": "apple_tree",
+        "x": 3,
+        "y": 28
+      },
+      {
+        "id": "v_ap2",
+        "kind": "apple_tree",
+        "x": 28,
+        "y": 28
+      },
+      {
         "id": "f_camp",
         "kind": "campfire",
         "x": 21,

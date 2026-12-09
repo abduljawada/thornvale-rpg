@@ -25,6 +25,7 @@ export const AR_ITEMS: Record<string, ArItem> = {
   wolf_pelt: { name: 'فرو ذئب', def: 'فرو الذئب', desc: 'فرو رمادي دافئ.' },
   goblin_totem: { name: 'تميمة غوبلن', def: 'تميمة الغوبلن', desc: 'تمثال صغير منحوت بخشونة.' },
   glowshroom: { name: 'فطر مضيء', def: 'الفطر المضيء', desc: 'يتوهج بزرقة خافتة.' },
+  apple: { name: 'تفاحة', def: 'التفاحة', desc: 'مقرمشة وحلوة. تستعيد 3 نقاط صحة.' },
   elder_amulet: { name: 'قلادة الحكيمة', def: 'قلادة الحكيمة', desc: '+3 دفاع. تصدّ لعنة الأجوف.' },
   hollow_crown: { name: 'تاج الأجوف', def: 'تاج الأجوف', desc: 'التاج الملعون للملك الأجوف.' },
 };
@@ -90,15 +91,17 @@ export const AR_PROPS: Record<string, { name: string; desc: string }> = {
   cracked_pillar: { name: 'العمود المتصدّع', desc: 'عمود حجري متداعٍ. دفعة قوية واحدة قد تُسقطه.' },
   crate: { name: 'الصندوق', desc: 'صندوق مؤن خشبي.' },
   bramble: { name: 'أجمة الشوك', desc: 'شجيرات شائكة جافة.' },
+  apple_tree: { name: 'شجرة التفاح', desc: 'شجرة تفاح عتيقة ملتوية.' },
 };
 
 export const AR_PROP_STATES: Record<string, string> = {
   lit: 'مشتعل', out: 'مطفأ', spilled: 'مقلوب', full: 'ممتلئ', broken: 'مكسور', gone: 'متلاشٍ', hanging: 'معلّق',
   fallen: 'ساقط', standing: 'قائم', collapsed: 'منهار', whole: 'سليم', thick: 'كثيف', cleared: 'مُزال',
+  fruitful: 'مثمرة', bare: 'عارية',
 };
 
 export const AR_VERBS: Record<string, string> = {
-  take: 'أخذ', knock_down: 'إسقاط', extinguish: 'إطفاء', kick_over: 'ركل وقلب', smash: 'تحطيم', push: 'دفع', cut_rope: 'قطع الحبل', cut: 'شقّ الطريق',
+  take: 'أخذ', knock_down: 'إسقاط', extinguish: 'إطفاء', kick_over: 'ركل وقلب', kick: 'ركل', harvest: 'قطف', smash: 'تحطيم', push: 'دفع', cut_rope: 'قطع الحبل', cut: 'شقّ الطريق',
 };
 
 export const AR_ABILITIES: Record<Ability, { name: string; short: string }> = {
@@ -131,6 +134,7 @@ export const AR_TAGS: Record<string, string> = {
   gooey: 'هلامي', soft: 'ناعم', shiny: 'لامع', goblin_relic: 'أثر غوبلني', glowing: 'متوهّج', plant: 'نبات', mounted: 'مثبّت',
   heavy: 'ثقيل', metal: 'معدني', ash: 'رماد', explosive: 'متفجّر', scorched: 'محترق', hanging: 'معلّق', rope: 'حبل',
   wreckage: 'حطام', stone: 'حجري', cracked: 'متصدّع', cover: 'ساتر', splinters: 'شظايا', thorny: 'شائك', dry: 'جاف',
+  fruit: 'فاكهة', food: 'طعام', tree: 'شجرة',
 };
 
 export const AR_MAIN_QUEST = {

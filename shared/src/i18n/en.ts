@@ -68,6 +68,8 @@ export const en = {
   'enc.web.you': 'You are caught in the web.',
   'enc.web.other': '{name} is caught in the web.',
   'enc.slam': '{name} slams into an obstacle for {n}.',
+  'enc.dunk.you': 'You are knocked into the water and doused!',
+  'enc.dunk.other': '{name} is knocked into the water and doused!',
   'enc.strikeAway': '{name} strikes as you pull away!',
   'enc.miss.you.attack': 'You attack {target} — miss ({total} vs AC {ac}).',
   'enc.miss.you.power': 'You power-strike {target} — miss ({total} vs AC {ac}).',
@@ -139,6 +141,10 @@ export const en = {
   'sim.chandelier': 'The rope snaps and the chandelier crashes down!',
   'sim.bramble': 'You hack through the brambles.',
   'sim.nothing': 'Nothing happens.',
+  'sim.sinks': 'The {prop} would sink in the water.',
+  'sim.kickFire': 'You kick the {prop}, scattering burning embers!',
+  'sim.kickDouse': 'You kick the {prop} into the water. It hisses out.',
+  'sim.harvest': 'You pick {item} from the {prop}.',
 
   // ---------- Game Master ----------
   'gm.noWay': "You can't find a way to do that with what's here.",

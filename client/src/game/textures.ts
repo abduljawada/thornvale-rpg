@@ -240,6 +240,17 @@ const SURFACE_COLOR: Record<string, [string, number]> = {
 function surfaceCanvas(kind: string, v: number): HTMLCanvasElement {
   const [c, ctx] = mk(32, 32);
   const [col, a] = SURFACE_COLOR[kind];
+  'apple_tree:fruitful': (ctx) => {
+    ctx.fillStyle = '#6b4226'; ctx.fillRect(14, 18, 4, 10);
+    ctx.fillStyle = '#2f6b34'; ctx.beginPath(); ctx.arc(16, 12, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3f8a44'; ctx.beginPath(); ctx.arc(11, 10, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c43030'; for (const [x, y] of [[10, 12], [20, 13], [15, 17], [19, 7]]) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+  },
+  'apple_tree:bare': (ctx) => {
+    ctx.fillStyle = '#6b4226'; ctx.fillRect(14, 18, 4, 10);
+    ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2;
+    for (const [x0, y0, x1, y1] of [[16, 18, 9, 7], [16, 16, 23, 8], [16, 13, 14, 5]]) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+  },
   const r = rng(kind.length * 31 + v);
   ctx.globalAlpha = a; ctx.fillStyle = col;
   if (kind === 'web') { ctx.strokeStyle = col; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 10); ctx.lineTo(32, 32 - i * 10); ctx.stroke(); ctx.beginPath(); ctx.arc(16, 16, 4 + i * 4, 0, Math.PI * 2); ctx.stroke(); } return c; }

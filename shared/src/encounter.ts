@@ -1,6 +1,6 @@
 import { ENEMIES, ITEMS, PROP_KINDS, SKILLS_DEF } from './data.ts';
 import { clone, gainXp, mod, onEnemyDefeated, proficiency, removeItem, totalAtk, totalDef, type Rng } from './engine.ts';
-import { blockedIn, cheb, dice, ensureWorld, interactProp, key, propState, surfaceCost, throwItem, tickSurfaces, type Impact, type SimResult, type VerbTarget } from './sim.ts';
+import { blockedIn, cheb, dice, ensureWorld, interactProp, isWaterTerrain, key, propState, surfaceCost, throwItem, tickSurfaces, type Impact, type SimResult, type VerbTarget } from './sim.ts';
 import type { GameEvent, GameState, MapWorld, StatusKind } from './types.ts';
 import { causeName, enemyName, itemDef, itemName, propName, t, t as tr, type MsgKey, type Params } from './i18n/index.ts';
 
@@ -74,7 +74,7 @@ export interface EncResult { state: GameState; enc: Encounter; events: GameEvent
 export interface Ctx { s: GameState; enc: Encounter; events: GameEvent[]; fx: Fx[]; rng: Rng }
 
 export const PLAYER = 'player';
-export const FREE_VERBS = new Set(['take', 'extinguish']);
+export const FREE_VERBS = new Set(['take', 'extinguish', 'harvest']);
 export const THROW_RANGE = 6;
 export const ARENA_RADIUS = 8;
 
@@ -192,7 +192,7 @@ function enterTile(c: Ctx, u: Unit): boolean {
   return alive(u);
 }
 
-/** Forced movement; slamming into something hurts. */
+/** Forced movement; slamming into something hurts, water swallows the blow. */
 export function shove(c: Ctx, u: Unit, dx: number, dy: number, dist: number): void {
   const w = world(c);
   for (let i = 0; i < dist && alive(u); i++) {
@@ -216,6 +216,15 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 export function pathCosts(s: GameState, enc: Encounter, from: Unit, budget: number, weight?: (k: string) => number): Map<string, { cost: number; prev?: string }> {
   const w = s.world?.[enc.mapId] ?? ensureWorld(clone(s), enc.mapId);
   const best = new Map<string, { cost: number; prev?: string }>([[key(from.x, from.y), { cost: 0 }]]);
+    if (!unitAt(c.enc, nx, ny) && isWaterTerrain(c.enc.mapId, nx, ny) && w.surfaces[key(nx, ny)]?.kind !== 'ice') {
+      u.x = nx; u.y = ny;
+      if (u.id === PLAYER) { c.s.player.x = nx; c.s.player.y = ny; }
+      c.fx.push({ kind: 'move', id: u.id, path: [[nx, ny]] });
+      addStatus(c, u, 'wet', 3);
+      addStatus(c, u, 'prone', 1);
+      c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.dunk', { name: u.name }) });
+      return;
+    }
   const open: [number, number, number][] = [[0, from.x, from.y]];
   while (open.length) {
     open.sort((a, b) => a[0] - b[0]);
@@ -431,7 +440,7 @@ function tryIgnitePlayer(c: Ctx, u: Unit): boolean {
   costs.set(key(u.x, u.y), { cost: 0 });
   for (const [pid, pr] of Object.entries(w.props)) {
     const st = propState(pr);
-    const verb = st.verbs.find((v) => v === 'knock_down' || v === 'kick_over');
+    const verb = st.verbs.find((v) => v === 'knock_down' || v === 'kick_over' || v === 'kick');
     if (!verb || !st.tags.includes('fire_source')) continue;
     const tgt = [...region].map((k) => k.split(',').map(Number)).find(([x, y]) => cheb(x, y, pr.x, pr.y) === 1 && !unitAt(c.enc, x, y));
     if (!tgt) continue;
@@ -439,7 +448,7 @@ function tryIgnitePlayer(c: Ctx, u: Unit): boolean {
     if (!stand) continue;
     if (stand[0] !== u.x || stand[1] !== u.y) walk(c, u, stand[0], stand[1], Infinity);
     if (!alive(u) || c.enc.over) return true;
-    c.events.push({ kind: 'warn', text: t(verb === 'kick_over' ? 'enc.ignite.kick' : 'enc.ignite.knock', { name: u.name, prop: propName(pr.kind).toLowerCase() }) });
+    c.events.push({ kind: 'warn', text: t(verb === 'knock_down' ? 'enc.ignite.knock' : 'enc.ignite.kick', { name: u.name, prop: propName(pr.kind).toLowerCase() }) });
     absorb(c, interactProp(c.s, c.enc.mapId, pid, verb, { x: tgt[0], y: tgt[1] }, c.rng, occupied(c)));
     return true;
   }

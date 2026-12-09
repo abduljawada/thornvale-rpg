@@ -1,7 +1,7 @@
 import { ITEMS, MAPS, PROP_KINDS, VERB_TARGET, type PropStateDef } from './data.ts';
 import { isBlocked, type Rng } from './engine.ts';
 import type { Element, GameEvent, GameState, MapWorld, PropInstance, StatusKind, SurfaceKind } from './types.ts';
-import { getLang, propName, t, verbName } from './i18n/index.ts';
+import { getLang, itemDef, propName, t, verbName } from './i18n/index.ts';
 
 /** Deterministic world physics: props, surfaces and how elements interact. No AI in here. */
 
@@ -43,6 +43,13 @@ export function propAt(w: MapWorld, x: number, y: number): [string, PropInstance
 }
 
 const terrainWater = (mapId: string, x: number, y: number) => MAPS[mapId]?.tiles[y]?.[x] === '~';
+
+/** Deep river/lake tile: blocked for walking, but bodies and objects can still be shoved into it. */
+export const isWaterTerrain = terrainWater;
+
+/** True when a kicked or shoved thing would splash into water (a water surface or the open river, but not ice). */
+export const isOpenWater = (w: MapWorld, mapId: string, x: number, y: number): boolean =>
+  w.surfaces[key(x, y)]?.kind === 'water' || (terrainWater(mapId, x, y) && w.surfaces[key(x, y)]?.kind !== 'ice');
 
 /** Terrain + blocking props, with frozen water walkable. */
 export function blockedIn(w: MapWorld, mapId: string, x: number, y: number): boolean {
@@ -193,7 +200,8 @@ export function interactProp(s: GameState, mapId: string, propId: string, verb: 
   let tx = p.x, ty = p.y, dx = 0, dy = 0;
   if (VERB_TARGET[verb] === 'tile') {
     if (!target || !('x' in target)) return fail(t('sim.pickTile'));
-    if (cheb(p.x, p.y, target.x, target.y) !== 1 || blockedIn(w, mapId, target.x, target.y)) return fail(t('sim.landOpen'));
+    const splashes = verb === 'kick' && isOpenWater(w, mapId, target.x, target.y);
+    if (cheb(p.x, p.y, target.x, target.y) !== 1 || (blockedIn(w, mapId, target.x, target.y) && !splashes)) return fail(t('sim.landOpen'));
     tx = target.x; ty = target.y;
   } else if (VERB_TARGET[verb] === 'dir') {
     if (!target || !('dx' in target)) return fail(t('sim.pickDir'));
@@ -201,6 +209,34 @@ export function interactProp(s: GameState, mapId: string, propId: string, verb: 
     if (!dx && !dy) return fail(t('sim.pickDir'));
   }
   const wasLit = st.tags.includes('fire_source');
+  // Props with a dedicated kick-over (braziers, barrels) use it; everything else gets the rough version.
+  if (verb === 'kick' && st.verbs.includes('kick_over')) verb = 'kick_over';
+  const pick = st.yields?.find((y) => y.verb === verb);
+  if (pick) {
+    out.give = pick.item;
+    if (pick.to) p.state = pick.to;
+    out.events.push({ kind: 'gain', text: t('sim.harvest', { item: itemDef(pick.item), prop: name }) });
+    return out;
+  }
+  if (verb === 'kick') {
+    if (wasLit) {
+      if (isOpenWater(w, mapId, tx, ty)) {
+        if (PROP_KINDS[p.kind].states.out) p.state = 'out';
+        out.events.push({ kind: 'info', text: t('sim.kickDouse', { prop: name }) });
+      } else {
+        out.events.push({ kind: 'info', text: t('sim.kickFire', { prop: name }) });
+        applyElement(s, mapId, 'fire', tx, ty, rng, out);
+        if (PROP_KINDS[p.kind].states.out) p.state = 'out';
+      }
+      return out;
+    }
+    if (isOpenWater(w, mapId, tx, ty)) return fail(t('sim.sinks', { prop: name }));
+    if (blockedIn(w, mapId, tx, ty) || occupied(tx, ty)) return fail(t('sim.wontBudge', { prop: name }));
+    p.x = tx; p.y = ty;
+    out.events.push({ kind: 'info', text: t('sim.shove', { prop: name }) });
+    if (w.surfaces[key(tx, ty)]?.kind === 'fire') burnProp(w, mapId, propId, rng, out, new Set());
+    return out;
+  }
   switch (`${p.kind}:${verb}`) {
     case 'wall_torch:take': case 'brazier:take': case 'campfire:take':
       if (p.kind === 'wall_torch') p.state = 'out';

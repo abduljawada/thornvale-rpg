@@ -71,6 +71,8 @@ export const ar: Record<MsgKey, Msg> = {
   'enc.web.you': 'علقت في الشبكة.',
   'enc.web.other': '{name} علق في الشبكة.',
   'enc.slam': '{name} يرتطم بعائق ويتلقى {n}.',
+  'enc.dunk.you': 'تُقذف في الماء فتبتلّ وينطفئ ما بك من نار!',
+  'enc.dunk.other': '{name} يُقذف في الماء فيبتلّ وتنطفئ ناره!',
   'enc.strikeAway': '{name} يضربك وأنت تبتعد!',
   'enc.miss.you.attack': 'تهاجم {target} — خطأ ({total} مقابل دفاع {ac}).',
   'enc.miss.you.power': 'تسدّد ضربة قوية إلى {target} — خطأ ({total} مقابل دفاع {ac}).',
@@ -142,6 +144,10 @@ export const ar: Record<MsgKey, Msg> = {
   'sim.chandelier': 'ينقطع الحبل وتهوي الثريا!',
   'sim.bramble': 'تشقّ طريقك عبر الأشواك.',
   'sim.nothing': 'لا يحدث شيء.',
+  'sim.sinks': '{prop} سيغرق في الماء.',
+  'sim.kickFire': 'تركل {prop} فتناثر الجمر المشتعل!',
+  'sim.kickDouse': 'تركل {prop} في الماء فينطفئ بأزيز.',
+  'sim.harvest': 'تقطف {item} من {prop}.',
 
   // ---------- Game Master ----------
   'gm.noWay': 'لا تجد طريقة لفعل ذلك بما هو متاح هنا.',

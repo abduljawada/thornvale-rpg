@@ -17,6 +17,7 @@ const items: ItemDef[] = [
   { id: 'wolf_pelt', name: 'Wolf Pelt', kind: 'material', price: 10, desc: 'Warm grey fur.', color: '#8b8f99', tags: ['soft', 'flammable'] },
   { id: 'goblin_totem', name: 'Goblin Totem', kind: 'material', price: 16, desc: 'A crude carved idol.', color: '#c2a14a', tags: ['shiny', 'goblin_relic'] },
   { id: 'glowshroom', name: 'Glowshroom', kind: 'material', price: 8, desc: 'Glows faintly blue.', color: '#5fd3f3', tags: ['glowing', 'plant'] },
+  { id: 'apple', name: 'Apple', kind: 'consumable', price: 2, heal: 3, desc: 'Crisp and sweet. Restores 3 HP.', color: '#d94a3a', tags: ['fruit', 'food'] },
   { id: 'elder_amulet', name: "Elder's Amulet", kind: 'armor', price: 0, def: 3, desc: '+3 DEF. Wards off the Hollow.', color: '#f2d46b' },
   { id: 'hollow_crown', name: 'Hollow Crown', kind: 'quest', price: 0, desc: 'The cursed crown of the Hollow King.', color: '#7b5cff' },
 ];
@@ -100,10 +101,12 @@ export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABILITY_NAMES: Record<Ability, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 export const DEFAULT_ABILITIES: Abilities = { str: 14, dex: 14, con: 13, int: 10, wis: 12, cha: 12 };
 
-export interface PropStateDef { verbs: string[]; tags: string[]; blocks?: boolean }
+/** Something a prop hands over when worked, e.g. an apple from a tree. */
+export interface PropYield { item: string; verb: string; to?: string }
+export interface PropStateDef { verbs: string[]; tags: string[]; blocks?: boolean; yields?: PropYield[] }
 export interface PropKindDef { name: string; desc: string; initial: string; reach?: number; states: Record<string, PropStateDef> }
 
-/** Every interactive object. Verbs per state are the only interactions the engine allows. */
+/** Every interactive object. Authored verbs are a floor, not a ceiling: physical affordances are derived from tags below. */
 export const PROP_KINDS: Record<string, PropKindDef> = {
   wall_torch: { name: 'Wall torch', desc: 'A torch in an iron bracket.', initial: 'lit', states: {
     lit: { verbs: ['take', 'knock_down', 'extinguish'], tags: ['fire_source', 'light', 'mounted'] },
@@ -136,11 +139,26 @@ export const PROP_KINDS: Record<string, PropKindDef> = {
   bramble: { name: 'Bramble thicket', desc: 'Dry, thorny brambles.', initial: 'thick', states: {
     thick: { verbs: ['cut'], tags: ['plant', 'flammable', 'thorny', 'dry'], blocks: true },
     cleared: { verbs: [], tags: [] } } },
+  apple_tree: { name: 'Apple tree', desc: 'A gnarled old apple tree.', initial: 'fruitful', states: {
+    fruitful: { verbs: [], tags: ['plant', 'tree', 'fruit'], blocks: true, yields: [{ item: 'apple', verb: 'harvest', to: 'bare' }] },
+    bare: { verbs: [], tags: ['plant', 'tree'], blocks: true } } },
 };
 
+/**
+ * Physical verbs follow from what a thing is, not from what an author remembered to list:
+ * anything loose can be kicked, anything with fruit can be picked. Authored verbs stay on top.
+ */
+for (const def of Object.values(PROP_KINDS)) {
+  for (const st of Object.values(def.states)) {
+    const extra = (st.yields ?? []).map((y) => y.verb);
+    if (!['mounted', 'hanging', 'tree'].some((tag) => st.tags.includes(tag))) extra.push('kick');
+    st.verbs = [...new Set([...st.verbs, ...extra])];
+  }
+}
+
 /** Verbs that need a target tile (next to the prop) or a push direction. */
-export const VERB_TARGET: Record<string, 'tile' | 'dir' | undefined> = { knock_down: 'tile', kick_over: 'tile', push: 'dir' };
-export const VERB_NAMES: Record<string, string> = { take: 'Take', knock_down: 'Knock down', extinguish: 'Put out', kick_over: 'Kick over', smash: 'Smash', push: 'Push', cut_rope: 'Cut the rope', cut: 'Cut through' };
+export const VERB_TARGET: Record<string, 'tile' | 'dir' | undefined> = { knock_down: 'tile', kick_over: 'tile', kick: 'tile', push: 'dir' };
+export const VERB_NAMES: Record<string, string> = { take: 'Take', knock_down: 'Knock down', extinguish: 'Put out', kick_over: 'Kick over', kick: 'Kick', harvest: 'Pick', smash: 'Smash', push: 'Push', cut_rope: 'Cut the rope', cut: 'Cut through' };
 
 export const SKILLS_DEF = {
   power: { name: 'Power Strike', mp: 3, desc: 'Melee attack with an extra damage die' },
