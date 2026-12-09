@@ -364,7 +364,6 @@ export function travel(state: GameState, x: number, y: number): Result & { to?: 
   s.player.map = door.to;
   s.player.x = door.tx;
   s.player.y = door.ty;
-  if (door.to === 'village') s.pickedUp = s.pickedUp.filter((id) => !id.startsWith('f_'));
   return { state: s, events: [{ kind: 'info', text: t('travel.enter', { map: mapName(door.to) }) }], ok: true, to: door.to };
 }
 
@@ -398,6 +397,7 @@ export function onPlayerDefeated(state: GameState): Result {
   s.player.hp = s.player.maxHp;
   s.player.mp = s.player.maxMp;
   s.player.map = 'village';
-  s.player.x = 24; s.player.y = 12;
+  const start = MAPS.village.start;
+  s.player.x = start.x; s.player.y = start.y;
   return { state: s, events: [{ kind: 'loss', text: t('defeat.wake', { lost }) }], ok: true };
 }

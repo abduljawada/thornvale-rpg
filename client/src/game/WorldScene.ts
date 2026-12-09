@@ -245,12 +245,21 @@ export class WorldScene extends Phaser.Scene {
     return this.mobs.find((m) => m.spawnId === id)?.spr;
   }
 
-  private freeTile(x: number, y: number, used: Set<string>): { x: number; y: number } {
-    const ok = (tx: number, ty: number) => !this.blocked(tx, ty) && !used.has(E.key(tx, ty)) && !this.npcs.some((n) => NPCS[n.id].x === tx && NPCS[n.id].y === ty);
+  private freeTile(x: number, y: number, used: Set<string>, avoidSafe = false): { x: number; y: number } {
+    const ok = (tx: number, ty: number) => !this.blocked(tx, ty) && !used.has(E.key(tx, ty))
+      && !this.npcs.some((n) => NPCS[n.id].x === tx && NPCS[n.id].y === ty)
+      && (!avoidSafe || !E.inSafeZone(this.mapId, tx, ty));
     for (let r = 0; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) === r && ok(x + dx, y + dy)) return { x: x + dx, y: y + dy };
     }
     return { x, y };
+  }
+
+  /** Monsters keep out of the village (the map's safe zones); the player does not. */
+  private mobCanStand(x: number, y: number): boolean {
+    if (!this.canStand(x, y, true)) return false;
+    const ft = feetTile(x, y);
+    return !E.inSafeZone(this.mapId, ft.x, ft.y);
   }
 
   /** Everyone hostile within the arena radius joins the fight where they stand. */
@@ -263,7 +272,7 @@ export class WorldScene extends Phaser.Scene {
       const d = Phaser.Math.Distance.Between(mob.spr.x, mob.spr.y, this.player.x, this.player.y);
       if (mob !== trigger && (this.time.now < mob.stunnedUntil || d > TILE * E.ARENA_RADIUS)) continue;
       const ft = feetTile(mob.spr.x, mob.spr.y);
-      const t = this.freeTile(ft.x, ft.y, used);
+      const t = this.freeTile(ft.x, ft.y, used, true);
       used.add(E.key(t.x, t.y));
       foes.push({ spawnId: mob.spawnId, enemyId: mob.enemyId, x: t.x, y: t.y });
     }
@@ -296,7 +305,13 @@ export class WorldScene extends Phaser.Scene {
       const mob = this.mobs.find((m) => m.spawnId === u.id);
       if (!mob) continue;
       if (u.gone) { mob.spr.destroy(); this.mobs = this.mobs.filter((m) => m !== mob); }
-      else { mob.stunnedUntil = now + 3500; mob.home.set(mob.spr.x, mob.spr.y); mob.target = null; }
+      else {
+        // A fight can spill over the barrier; send any monster left in the village back to its den.
+        const ft = feetTile(mob.spr.x, mob.spr.y);
+        const den = MAPS[this.mapId]?.spawns.find((sp) => sp.id === mob.spawnId);
+        if (den && E.inSafeZone(this.mapId, ft.x, ft.y)) mob.spr.setPosition(center(den.x), center(den.y));
+        mob.stunnedUntil = now + 3500; mob.home.set(mob.spr.x, mob.spr.y); mob.target = null;
+      }
     }
     const p = st.game?.player;
     if (p && p.map === this.mapId) { this.player.setPosition(center(p.x), center(p.y)); this.lastTile = { x: p.x, y: p.y }; }
@@ -544,7 +559,7 @@ export class WorldScene extends Phaser.Scene {
       if (time < mob.stunnedUntil) { mob.spr.setAlpha(0.5); continue; }
       mob.spr.setAlpha(1);
       const dist = Phaser.Math.Distance.Between(mob.spr.x, mob.spr.y, this.player.x, this.player.y);
-      if (dist < 22 && time > this.invulnUntil) { this.beginFight(mob); return; }
+      if (dist < 22 && time > this.invulnUntil && !E.inSafeZone(this.mapId, tx, ty)) { this.beginFight(mob); return; }
       if (mob.boss) continue;
       let speed = 40;
       if (dist < TILE * 4) { mob.target = new Phaser.Math.Vector2(this.player.x, this.player.y); speed = 75; }
@@ -557,8 +572,8 @@ export class WorldScene extends Phaser.Scene {
         const len = Math.hypot(dx, dy);
         if (len > 2) {
           const nx = mob.spr.x + (dx / len) * speed * dt, ny = mob.spr.y + (dy / len) * speed * dt;
-          if (this.canStand(nx, mob.spr.y, true)) mob.spr.x = nx;
-          if (this.canStand(mob.spr.x, ny, true)) mob.spr.y = ny;
+          if (this.mobCanStand(nx, mob.spr.y)) mob.spr.x = nx;
+          if (this.mobCanStand(mob.spr.x, ny)) mob.spr.y = ny;
           mob.spr.setFlipX(dx < 0 !== (mob.enemyId === 'wolf'));
         }
       }

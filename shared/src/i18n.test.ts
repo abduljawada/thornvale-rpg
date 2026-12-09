@@ -77,8 +77,8 @@ describe('the game in Arabic', () => {
     expect(buyItem(g, 'bram', 'steel_sword').events[0].text).toBe('ليس للبيع.');
     expect(questObjectiveText(MAIN_QUEST)).toBe('اهزم الملك الأجوف ×1');
     expect(enemyName('wolf')).toBe('الذئب الرمادي');
-    const crypt = MAPS.forest.doors.find((d) => d.requiresFlag)!;
-    const inForest = { ...g, player: { ...g.player, map: 'forest' } };
+    const crypt = MAPS.village.doors.find((d) => d.requiresFlag)!;
+    const inForest = { ...g, player: { ...g.player, map: 'village' } };
     expect(travel(inForest, crypt.x, crypt.y).events[0].text).toBe(AR_LOCKED[crypt.lockedMsg!]);
   });
 

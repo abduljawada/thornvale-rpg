@@ -45,12 +45,12 @@ describe('world simulation', () => {
 
   it('fire fades and spreads to dry brambles', () => {
     const s = newGame('T');
-    const w = ensureWorld(s, 'forest');
+    const w = ensureWorld(s, 'village');
     w.surfaces[key(6, 5)] = { kind: 'fire', turns: 1 };
-    tickSurfaces(s, 'forest', fixed(0.5));
+    tickSurfaces(s, 'village', fixed(0.5));
     expect(w.props.f_br1.state).toBe('cleared');
     expect(w.surfaces[key(6, 5)]).toBeUndefined();
-    expect(blockedAt(s, 'forest', 6, 4)).toBe(false);
+    expect(blockedAt(s, 'village', 6, 4)).toBe(false);
   });
 
   it('migrates v1 saves', () => {

@@ -62,7 +62,7 @@ describe('npc actions (LLM proposes, engine decides)', () => {
 
   it('main quest unlocks the crypt and only completes after the boss dies', () => {
     let s = newGame();
-    s.player.map = 'forest';
+    s.player.map = 'village';
     expect(travel(s, 26, 3).ok).toBe(false);
     s = applyNpcActions(s, 'maren', [{ type: 'start_quest', questId: MAIN_QUEST.id }], roll(10)).state;
     expect(travel(s, 26, 3).ok).toBe(true);

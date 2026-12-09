@@ -4,65 +4,7 @@ import type { MapDef } from './types.ts';
 export const MAPS: Record<string, MapDef> = {
   "village": {
     "id": "village",
-    "name": "Thornvale Village",
-    "tiles": [
-      "TTTTTTTTTTTTTTT,,TTTTTTTTTTTTTTT",
-      "T......FF....F.,,..F...........T",
-      "T.FRRRRRRR....F,,....RRRRRRRR..T",
-      "T..HHHHHHH.FT..,,.F..HHHHHHHH..T",
-      "T..HHHHHHH.....,,....HHHHHHHH..T",
-      "T..HHHdHHH.....,,....HHHdHHHH..T",
-      "T...F.,.....W..,,.......,......T",
-      "T..F..,...F....,,.T.....,......T",
-      "T.....,...T....,,.......,....T.T",
-      "T....F,...F....,,.......,..F..FT",
-      "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
-      "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
-      "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
-    ],
-    "doors": [
-      {
-        "x": 15,
-        "y": 0,
-        "to": "forest",
-        "tx": 15,
-        "ty": 19
-      },
-      {
-        "x": 16,
-        "y": 0,
-        "to": "forest",
-        "tx": 16,
-        "ty": 19
-      }
-    ],
-    "spawns": [],
-    "pickups": [],
-    "start": {
-      "x": 15,
-      "y": 10
-    },
-    "props": [
-      {
-        "id": "v_wb1",
-        "kind": "water_barrel",
-        "x": 13,
-        "y": 9
-      },
-      {
-        "id": "v_cr1",
-        "kind": "crate",
-        "x": 26,
-        "y": 8
-      }
-    ],
-    "surfaces": [],
-    "width": 32,
-    "height": 13
-  },
-  "forest": {
-    "id": "forest",
-    "name": "Whisperwood",
+    "name": "Thornvale",
     "tiles": [
       "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
       "T........T..F..TTFT...F.^^^^^^TT",
@@ -85,23 +27,20 @@ export const MAPS: Record<string, MapDef> = {
       "TT..........,,,,,.............TT",
       "T.........FF..T,,.............TT",
       "T.........T....,,T....F....FT..T",
-      "TTTTTTTTTTTTTTT,,TTTTTTTTTTTTTTT"
+      "T......FF....F.,,..F...........T",
+      "T.FRRRRRRR....F,,....RRRRRRRR..T",
+      "T..HHHHHHH.FT..,,.F..HHHHHHHH..T",
+      "T..HHHHHHH.....,,....HHHHHHHH..T",
+      "T..HHHdHHH.....,,....HHHdHHHH..T",
+      "T...F.,.....W..,,.......,......T",
+      "T..F..,...F....,,.T.....,......T",
+      "T.....,...T....,,.......,....T.T",
+      "T....F,...F....,,.......,..F..FT",
+      "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
+      "T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T",
+      "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
     ],
     "doors": [
-      {
-        "x": 15,
-        "y": 21,
-        "to": "village",
-        "tx": 15,
-        "ty": 1
-      },
-      {
-        "x": 16,
-        "y": 21,
-        "to": "village",
-        "tx": 16,
-        "ty": 1
-      },
       {
         "x": 26,
         "y": 3,
@@ -190,9 +129,21 @@ export const MAPS: Record<string, MapDef> = {
     ],
     "start": {
       "x": 15,
-      "y": 19
+      "y": 30
     },
     "props": [
+      {
+        "id": "v_wb1",
+        "kind": "water_barrel",
+        "x": 13,
+        "y": 29
+      },
+      {
+        "id": "v_cr1",
+        "kind": "crate",
+        "x": 26,
+        "y": 28
+      },
       {
         "id": "f_camp",
         "kind": "campfire",
@@ -275,8 +226,16 @@ export const MAPS: Record<string, MapDef> = {
         "kind": "oil"
       }
     ],
+    "safeZones": [
+      {
+        "x0": 0,
+        "y0": 21,
+        "x1": 31,
+        "y1": 32
+      }
+    ],
     "width": 32,
-    "height": 22
+    "height": 33
   },
   "dungeon": {
     "id": "dungeon",
@@ -309,7 +268,7 @@ export const MAPS: Record<string, MapDef> = {
       {
         "x": 4,
         "y": 21,
-        "to": "forest",
+        "to": "village",
         "tx": 26,
         "ty": 4
       }

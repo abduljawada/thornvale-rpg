@@ -94,6 +94,8 @@ export interface MapDef {
   start: { x: number; y: number };
   props: PropPlacement[];
   surfaces: { x: number; y: number; kind: SurfaceKind }[];
+  /** Tiles monsters may never enter (an invisible barrier), e.g. the village. The player is unaffected. */
+  safeZones?: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 export interface PropPlacement {

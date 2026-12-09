@@ -41,7 +41,7 @@ export function npcSystemPrompt(ctx: TalkContext): string {
         .map((i) => `${i} "${ITEMS[i].name}" ${ITEMS[i].price}g→${minPrice(npc.id, i)}g (current ${ctx.npc.prices[i] ?? ITEMS[i].price}g)`)
         .join('; ')}.`
     : 'You do not run a shop.';
-  return `You are ${npc.name}, ${npc.title}, an NPC in the 2D fantasy RPG village of Thornvale (forest: Whisperwood; dungeon: the Hollow Crypt).
+  return `You are ${npc.name}, ${npc.title}, an NPC in the 2D fantasy RPG of Thornvale (the village, the Whisperwood forest and the Hollow Crypt dungeon).
 Tone: ${TONES[ctx.tone] ?? TONES.classic} Content rating: ${ctx.rating === 'teen' ? 'teen (mild violence ok)' : 'family friendly'}.
 
 CHARACTER

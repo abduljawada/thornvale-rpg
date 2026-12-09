@@ -53,6 +53,10 @@ export function blockedIn(w: MapWorld, mapId: string, x: number, y: number): boo
 }
 export const blockedAt = (s: GameState, mapId: string, x: number, y: number) => blockedIn(viewWorld(s, mapId), mapId, x, y);
 
+/** Monsters may not enter a map's safe zones (the village); the player may. */
+export const inSafeZone = (mapId: string, x: number, y: number): boolean =>
+  (MAPS[mapId]?.safeZones ?? []).some((z) => x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1);
+
 export const surfaceCost = (k?: SurfaceKind) => (k === 'oil' || k === 'rubble' || k === 'web' ? 2 : 1);
 
 /** Can fire/liquid exist on this tile? (walls can't burn) */

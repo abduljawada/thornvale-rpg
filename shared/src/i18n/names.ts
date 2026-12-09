@@ -72,7 +72,7 @@ export const AR_NPCS: Record<string, ArNpc> = {
   },
 };
 
-export const AR_MAPS: Record<string, string> = { village: 'قرية ثورنفيل', forest: 'غابة الهمس', dungeon: 'السرداب الأجوف' };
+export const AR_MAPS: Record<string, string> = { village: 'ثورنفيل', dungeon: 'السرداب الأجوف' };
 
 /** Door messages from the generated maps, keyed by their English text. */
 export const AR_LOCKED: Record<string, string> = {

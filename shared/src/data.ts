@@ -34,7 +34,7 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(enemies.map(
 
 const npcs: NpcDef[] = [
   {
-    id: 'maren', name: 'Elder Maren', title: 'Village Elder', role: 'elder', map: 'village', x: 6, y: 7,
+    id: 'maren', name: 'Elder Maren', title: 'Village Elder', role: 'elder', map: 'village', x: 6, y: 27,
     look: { skin: '#e8c4a0', hair: '#e6e6e6', shirt: '#4b5f9e', pants: '#2f3550' },
     persona: 'Wise, warm, a little weary. Speaks in measured sentences and old proverbs. Protective of the village.',
     goals: 'Find someone brave enough to stop the Hollow King in the crypt beyond Whisperwood.',
@@ -43,7 +43,7 @@ const npcs: NpcDef[] = [
     canGive: ['potion', 'elder_amulet'], givesQuests: true,
   },
   {
-    id: 'bram', name: 'Bram', title: 'General Store', role: 'shop', map: 'village', x: 24, y: 7,
+    id: 'bram', name: 'Bram', title: 'General Store', role: 'shop', map: 'village', x: 24, y: 27,
     look: { skin: '#d9a77c', hair: '#6b3f1f', shirt: '#3f8a4f', pants: '#4a3a2a' },
     persona: 'Jovial, chatty merchant who loves a good haggle and gossip. Calls everyone "friend".',
     goals: 'Make a profit and get wolf pelts for the coming winter.',
@@ -52,7 +52,7 @@ const npcs: NpcDef[] = [
     canGive: ['bread'], givesQuests: true, shop: { stock: ['bread', 'potion', 'ether', 'torch', 'lamp_oil', 'water_flask'], maxDiscount: 0.3 },
   },
   {
-    id: 'hale', name: 'Captain Hale', title: 'Village Guard', role: 'guard', map: 'village', x: 17, y: 2,
+    id: 'hale', name: 'Captain Hale', title: 'Village Guard', role: 'guard', map: 'village', x: 17, y: 22,
     look: { skin: '#b07a52', hair: '#222222', shirt: '#8a1f2b', pants: '#2b2b2b' },
     persona: 'Disciplined, dutiful, dry humor. Speaks like a soldier. Suspicious of strangers until they prove themselves.',
     goals: 'Keep the north road safe from wolves and goblins.',
@@ -61,7 +61,7 @@ const npcs: NpcDef[] = [
     canGive: ['potion'], givesQuests: true,
   },
   {
-    id: 'wren', name: 'Wren', title: 'Herbalist', role: 'herbalist', map: 'forest', x: 8, y: 16,
+    id: 'wren', name: 'Wren', title: 'Herbalist', role: 'herbalist', map: 'village', x: 8, y: 16,
     look: { skin: '#e0b48c', hair: '#3f7d3a', shirt: '#6b8e23', pants: '#4b3b2b' },
     persona: 'Dreamy, eccentric forest herbalist who talks to plants and speaks in riddles.',
     goals: 'Gather glowshrooms and slime gel for her potions.',
@@ -70,7 +70,7 @@ const npcs: NpcDef[] = [
     canGive: ['potion', 'ether'], givesQuests: true,
   },
   {
-    id: 'finn', name: 'Sly Finn', title: 'Bandit', role: 'bandit', map: 'forest', x: 22, y: 6,
+    id: 'finn', name: 'Sly Finn', title: 'Bandit', role: 'bandit', map: 'village', x: 22, y: 6,
     look: { skin: '#d2a07a', hair: '#1f1f1f', shirt: '#5a2d82', pants: '#2a2a2a' },
     persona: 'Charming, witty, self-serving bandit. Demands a "road toll" but can be talked down, bribed or charmed. Turns violent if insulted or threatened badly.',
     goals: 'Get rich without getting stabbed.',
