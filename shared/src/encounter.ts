@@ -1,8 +1,8 @@
-import { ENEMIES, ITEMS, PROP_KINDS, SKILLS_DEF } from './data.ts';
+import { ENEMIES, ITEMS, NPCS, PROP_KINDS, SKILLS_DEF } from './data.ts';
 import { clone, gainXp, mod, onEnemyDefeated, proficiency, removeItem, totalAtk, totalDef, type Rng } from './engine.ts';
 import { blockedIn, cheb, dice, ensureWorld, interactProp, isWaterTerrain, key, propState, surfaceCost, throwItem, tickSurfaces, type Impact, type SimResult, type VerbTarget } from './sim.ts';
 import type { GameEvent, GameState, MapWorld, StatusKind } from './types.ts';
-import { causeName, enemyName, itemDef, itemName, propName, t, t as tr, type MsgKey, type Params } from './i18n/index.ts';
+import { causeName, enemyName, itemDef, itemName, npcName, propName, t, t as tr, type MsgKey, type Params } from './i18n/index.ts';
 
 /** Picks the "you" or "someone else" form of a message. */
 const who = (isYou: boolean, key: string, params: Params = {}) => t(`${key}.${isYou ? 'you' : 'other'}` as MsgKey, params);
@@ -11,7 +11,7 @@ const who = (isYou: boolean, key: string, params: Params = {}) => t(`${key}.${is
 
 export interface Unit {
   id: string;
-  side: 'player' | 'enemy';
+  side: 'player' | 'enemy' | 'npc';
   enemyId?: string;
   spawnId?: string;
   npcId?: string;
@@ -107,10 +107,21 @@ export function enemyUnit(f: Foe, rng: Rng): Unit {
   };
 }
 
-/** A context with only the player, used for out-of-combat interactions and improvisation. */
+/** A villager: present, solid and talkable, but never a combatant. */
+function npcUnit(id: string, x: number, y: number): Unit {
+  return {
+    id: `npc:${id}`, side: 'npc', npcId: id, name: npcName(id), x, y, hp: 10, maxHp: 10, ac: 10, toHit: 0, dmg: 0,
+    speed: 4, init: 0, statuses: {}, morale: 100, boss: false, smart: false, tags: ['npc'],
+  };
+}
+
+/** A context with only the player (and the villagers around), used for out-of-combat interactions and improvisation. */
 export function exploreEncounter(s: GameState): Encounter {
   const u = playerUnit(s, s.player.x, s.player.y, () => 0.5);
-  return { mapId: s.player.map, units: [u], order: [PLAYER], turn: 0, round: 1, moveLeft: 99, acted: false, interacted: false, talked: false, over: null, boss: false, tricks: {} };
+  const people = Object.values(NPCS)
+    .filter((n) => n.map === s.player.map && !s.npcs?.[n.id]?.defeated)
+    .map((n) => npcUnit(n.id, n.x, n.y));
+  return { mapId: s.player.map, units: [u, ...people], order: [PLAYER], turn: 0, round: 1, moveLeft: 99, acted: false, interacted: false, talked: false, over: null, boss: false, tricks: {} };
 }
 
 export function startEncounter(state: GameState, foesIn: Foe[], px: number, py: number, rng: Rng = Math.random, surprise = false): EncResult {
@@ -160,6 +171,7 @@ export function applyImpacts(c: Ctx, impacts: Impact[]): void {
   for (const im of impacts) {
     const u = unitAt(c.enc, im.x, im.y);
     if (!u) continue;
+    if (u.side === 'npc') { c.events.push({ kind: 'info', text: t('enc.npcHit', { name: u.name }) }); continue; }
     if (im.dmg > 0) {
       c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.damage', { name: u.name, n: im.dmg, cause: causeName(im.cause) }) });
       hurt(c, u, im.dmg);
@@ -197,6 +209,15 @@ export function shove(c: Ctx, u: Unit, dx: number, dy: number, dist: number): vo
   const w = world(c);
   for (let i = 0; i < dist && alive(u); i++) {
     const nx = u.x + dx, ny = u.y + dy;
+    if (!unitAt(c.enc, nx, ny) && isWaterTerrain(c.enc.mapId, nx, ny) && w.surfaces[key(nx, ny)]?.kind !== 'ice') {
+      u.x = nx; u.y = ny;
+      if (u.id === PLAYER) { c.s.player.x = nx; c.s.player.y = ny; }
+      c.fx.push({ kind: 'move', id: u.id, path: [[nx, ny]] });
+      addStatus(c, u, 'wet', 3);
+      addStatus(c, u, 'prone', 1);
+      c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.dunk', { name: u.name }) });
+      return;
+    }
     if (blockedIn(w, c.enc.mapId, nx, ny) || unitAt(c.enc, nx, ny)) {
       const d = dice(1, 6, c.rng);
       c.events.push({ kind: 'info', text: t('enc.slam', { name: u.name, n: d }) });
@@ -216,15 +237,6 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 export function pathCosts(s: GameState, enc: Encounter, from: Unit, budget: number, weight?: (k: string) => number): Map<string, { cost: number; prev?: string }> {
   const w = s.world?.[enc.mapId] ?? ensureWorld(clone(s), enc.mapId);
   const best = new Map<string, { cost: number; prev?: string }>([[key(from.x, from.y), { cost: 0 }]]);
-    if (!unitAt(c.enc, nx, ny) && isWaterTerrain(c.enc.mapId, nx, ny) && w.surfaces[key(nx, ny)]?.kind !== 'ice') {
-      u.x = nx; u.y = ny;
-      if (u.id === PLAYER) { c.s.player.x = nx; c.s.player.y = ny; }
-      c.fx.push({ kind: 'move', id: u.id, path: [[nx, ny]] });
-      addStatus(c, u, 'wet', 3);
-      addStatus(c, u, 'prone', 1);
-      c.events.push({ kind: u.id === PLAYER ? 'warn' : 'info', text: who(u.id === PLAYER, 'enc.dunk', { name: u.name }) });
-      return;
-    }
   const open: [number, number, number][] = [[0, from.x, from.y]];
   while (open.length) {
     open.sort((a, b) => a[0] - b[0]);

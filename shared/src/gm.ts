@@ -67,6 +67,7 @@ export interface GmScene {
   props: { id: string; name: string; x: number; y: number; state: string; tags: string[]; verbs: string[]; reach: number; dist: number }[];
   surfaces: { x: number; y: number; kind: string }[];
   enemies: { id: string; name: string; x: number; y: number; health: string; tags: string[]; statuses: string[]; boss: boolean; dist: number }[];
+  people: { id: string; name: string; x: number; y: number; dist: number }[];
   grid: { origin: [number, number]; rows: string[]; legend: string };
 }
 
@@ -89,13 +90,15 @@ export function buildScene(state: GameState, enc: Encounter | null): GmScene {
   const enemies = foes(e).filter((u) => near(u.x, u.y)).map((u) => ({
     id: u.id, name: u.name, x: u.x, y: u.y, health: band(u.hp, u.maxHp), tags: u.tags, statuses: Object.keys(u.statuses), boss: u.boss, dist: cheb(u.x, u.y, p.x, p.y),
   }));
+  const people = e.units.filter((u) => u.side === 'npc' && near(u.x, u.y)).map((u) => ({ id: u.id, name: u.name, x: u.x, y: u.y, dist: cheb(u.x, u.y, p.x, p.y) }));
   const rows: string[] = [];
   const SF: Record<string, string> = { oil: 'o', fire: 'f', water: 'w', ice: 'i', smoke: 's', web: 'x', rubble: 'r' };
   for (let y = p.y - R; y <= p.y + R; y++) {
     let row = '';
     for (let x = p.x - R; x <= p.x + R; x++) {
       if (x === p.x && y === p.y) { row += '@'; continue; }
-      if (unitAt(e, x, y)) { row += 'E'; continue; }
+      const who = unitAt(e, x, y);
+      if (who) { row += who.side === 'npc' ? 'N' : 'E'; continue; }
       const pr = props.find((q) => q.x === x && q.y === y);
       if (pr) { row += 'P'; continue; }
       const sf = w.surfaces[key(x, y)];
@@ -118,8 +121,8 @@ export function buildScene(state: GameState, enc: Encounter | null): GmScene {
       id, name: itemName(id), count, tags: ITEMS[id]?.tags ?? [ITEMS[id]?.kind ?? 'item'],
       thrown: ITEMS[id]?.thrown?.element ? `${ITEMS[id].thrown!.element}${ITEMS[id].thrown!.radius ? ` radius ${ITEMS[id].thrown!.radius}` : ''}` : undefined,
     })),
-    props, surfaces, enemies,
-    grid: { origin: [p.x - R, p.y - R], rows, legend: '@ you, E enemy, P prop, # wall/blocked, ~ deep water, . floor, o oil, f fire, w water, i ice, s smoke, x web, r rubble' },
+    props, surfaces, enemies, people,
+    grid: { origin: [p.x - R, p.y - R], rows, legend: '@ you, E enemy, N villager, P prop, # wall/blocked, ~ deep water, . floor, o oil, f fire, w water, i ice, s smoke, x web, r rubble' },
   };
 }
 
@@ -181,8 +184,12 @@ export function validatePlan(state: GameState, enc: Encounter | null, plan: GmPl
           case 'interact': {
             const pr = w.props[op.prop];
             if (!pr) return t('gm.drop.noProp', { id: op.prop });
-            if (!propState(pr).verbs.includes(op.verb)) return t('gm.drop.verb', { verb: verbName(op.verb), prop: propName(pr.kind) });
+            const st = propState(pr);
+            if (!st.verbs.includes(op.verb)) return t('gm.drop.verb', { verb: verbName(op.verb), prop: propName(pr.kind) });
             if (cheb(p.x, p.y, pr.x, pr.y) > (PROP_KINDS[pr.kind].reach ?? 1)) return t('gm.drop.outOfReach', { prop: propName(pr.kind) });
+            // Later ops in the same plan may use what this one hands over (pick an apple, then throw it).
+            const give = op.verb === 'take' && st.tags.includes('fire_source') ? 'torch' : st.yields?.find((y) => y.verb === op.verb)?.item;
+            if (give) inv[give] = (inv[give] ?? 0) + 1;
             return null;
           }
           case 'throw':
@@ -201,6 +208,7 @@ export function validatePlan(state: GameState, enc: Encounter | null, plan: GmPl
           case 'status': case 'morale': {
             const t = unit(op.target);
             if (!t) return tr('gm.drop.noTarget', { id: op.target });
+            if (t.side === 'npc') return tr('gm.drop.villager');
             if (branch === 'failure' && t.id !== 'player') return tr('gm.drop.noFreeOnFail');
             if (branch === 'success' && t.id === 'player') return tr('gm.drop.noSelfBuff');
             if (cheb(t.x, t.y, p.x, p.y) > SCENE_RADIUS) return tr('gm.drop.tooFar', { name: t.name });

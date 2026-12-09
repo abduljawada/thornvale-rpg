@@ -123,7 +123,8 @@ export function gmPrompt(scene: unknown, text: string, tone: string, lang?: stri
 The player describes what their character attempts. Turn it into a PLAN made only of engine operations, using only what exists in SCENE.
 
 HOW TO JUDGE
-- Use only ids from SCENE (props[].id, enemies[].id, inventory[].id) and coordinates on the grid. Never invent objects, items, exits, spells or abilities.
+- Use only ids from SCENE (props[].id, enemies[].id, inventory[].id, people[].id) and coordinates on the grid. Never invent objects, items, exits, spells or abilities.
+- people[] are villagers and other non-combatants: never attack, push, stun or otherwise treat them as enemies. You may throw an item at their x,y (it will not hurt them) or move near them; conversation happens outside this plan.
 - A prop can only do its listed verbs, and only within its reach (Chebyshev distance from you; you may add a "move" op first, within moveLeft).
 - Physics is done by the engine: fire on oil spreads, barrels explode, water douses fire, pillars crush, chandeliers fall. Don't add damage for those; just trigger them (interact / throw).
 - Pick ONE ability check (str dex con int wis cha) and a DC: 8 trivial, 12 normal, 15 hard, 18 heroic, 22 near-impossible. Use check null only for a trivial certain action. Set advantage true when the setup is clever or the target is helpless.
