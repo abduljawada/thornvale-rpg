@@ -1,11 +1,19 @@
 import type Phaser from 'phaser';
 import { ENEMIES, ITEMS, NPCS, type ItemDef } from '@rpg/shared';
+import playerSheetUrl from '../assets/player-sheet.png';
 
 export const TILE = 32;
 type Pal = Record<string, string>;
 type Look = { skin: string; hair: string; shirt: string; pants: string; eyes?: string; crown?: boolean };
 
 export const PLAYER_LOOK: Look = { skin: '#f0c8a0', hair: '#5a3a1a', shirt: '#3a6ea5', pants: '#2c3e50' };
+/**
+ * The hero sheet is a plain, hand-editable PNG: 3 rows (down, up, side) x 7 frames (walk 0-3, idle 4,
+ * breathe 5, blink 6), 32x32 each. Edit client/src/assets/player-sheet.png (or the 8x zoom copy) and the
+ * game picks it up. Regenerate it from the drawing code with `npx tsx tools/export-player-sprite.ts`.
+ */
+export const PLAYER_SHEET_KEY = 'player-sheet';
+export const PLAYER_SHEET_URL = playerSheetUrl;
 const ENEMY_LOOKS: Record<string, Look> = {
   goblin: { skin: '#7fb04a', hair: '#4b3a1e', shirt: '#7a5a30', pants: '#4b3a1e', eyes: '#e33' },
   skeleton: { skin: '#e8e2cf', hair: '#e8e2cf', shirt: '#cfc8b0', pants: '#bdb69c', eyes: '#111' },
@@ -232,14 +240,6 @@ export const PROP_DRAW: Record<string, Draw> = {
   'crate:broken': broken,
   'bramble:thick': (ctx) => { ctx.strokeStyle = '#8a7a3a'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(4 + i * 4, 30); ctx.lineTo(8 + ((i * 7) % 18), 6 + (i % 3) * 4); ctx.stroke(); } },
   'bramble:cleared': (ctx) => { ctx.fillStyle = '#3a3020'; ctx.fillRect(6, 26, 20, 3); },
-};
-
-const SURFACE_COLOR: Record<string, [string, number]> = {
-  oil: ['#1b160c', 0.75], water: ['#3a7bd5', 0.5], ice: ['#bfe6ff', 0.7], fire: ['#ff7a1a', 0.8], smoke: ['#9a9aa8', 0.55], web: ['#e8e8f0', 0.6], rubble: ['#6d6880', 0.9],
-};
-function surfaceCanvas(kind: string, v: number): HTMLCanvasElement {
-  const [c, ctx] = mk(32, 32);
-  const [col, a] = SURFACE_COLOR[kind];
   'apple_tree:fruitful': (ctx) => {
     ctx.fillStyle = '#6b4226'; ctx.fillRect(14, 18, 4, 10);
     ctx.fillStyle = '#2f6b34'; ctx.beginPath(); ctx.arc(16, 12, 10, 0, Math.PI * 2); ctx.fill();
@@ -251,6 +251,14 @@ function surfaceCanvas(kind: string, v: number): HTMLCanvasElement {
     ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 2;
     for (const [x0, y0, x1, y1] of [[16, 18, 9, 7], [16, 16, 23, 8], [16, 13, 14, 5]]) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
   },
+};
+
+const SURFACE_COLOR: Record<string, [string, number]> = {
+  oil: ['#1b160c', 0.75], water: ['#3a7bd5', 0.5], ice: ['#bfe6ff', 0.7], fire: ['#ff7a1a', 0.8], smoke: ['#9a9aa8', 0.55], web: ['#e8e8f0', 0.6], rubble: ['#6d6880', 0.9],
+};
+function surfaceCanvas(kind: string, v: number): HTMLCanvasElement {
+  const [c, ctx] = mk(32, 32);
+  const [col, a] = SURFACE_COLOR[kind];
   const r = rng(kind.length * 31 + v);
   ctx.globalAlpha = a; ctx.fillStyle = col;
   if (kind === 'web') { ctx.strokeStyle = col; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 10); ctx.lineTo(32, 32 - i * 10); ctx.stroke(); ctx.beginPath(); ctx.arc(16, 16, 4 + i * 4, 0, Math.PI * 2); ctx.stroke(); } return c; }
@@ -274,8 +282,21 @@ export function ensureTextures(scene: Phaser.Scene): void {
     for (const n of Object.values(NPCS)) tm.addCanvas(`char:${n.id}:${f}`, humanCanvas(n.look, f));
     for (const e of Object.keys(ENEMIES)) tm.addCanvas(`enemy:${e}:${f}`, enemyCanvas(e, f));
   }
-  for (const dir of ['down', 'up', 'side'] as const) {
-    for (let f = 0; f < PLAYER_FRAMES; f++) tm.addCanvas(`char:player:${dir}:${f}`, playerCanvas(PLAYER_LOOK, dir, f));
+  const dirs = ['down', 'up', 'side'] as const;
+  if (tm.exists(PLAYER_SHEET_KEY)) {
+    // Slice the editable PNG into the per-frame textures the game asks for, so hand edits show up as-is.
+    const src = tm.get(PLAYER_SHEET_KEY).getSourceImage() as CanvasImageSource;
+    dirs.forEach((dir, row) => {
+      for (let f = 0; f < PLAYER_FRAMES; f++) {
+        const [c, ctx] = mk(TILE, TILE);
+        ctx.drawImage(src, f * TILE, row * TILE, TILE, TILE, 0, 0, TILE, TILE);
+        tm.addCanvas(`char:player:${dir}:${f}`, c);
+      }
+    });
+  } else {
+    for (const dir of dirs) {
+      for (let f = 0; f < PLAYER_FRAMES; f++) tm.addCanvas(`char:player:${dir}:${f}`, playerCanvas(PLAYER_LOOK, dir, f));
+    }
   }
   for (const i of Object.keys(ITEMS)) tm.addCanvas(`item:${i}`, itemCanvas(i));
   for (const [k, draw] of Object.entries(PROP_DRAW)) { const [c, ctx] = mk(32, 32); draw(ctx); tm.addCanvas(`prop:${k}`, c); }

@@ -150,6 +150,15 @@ function Menu() {
       <label>{t('ui.tone')} <select value={settings.tone} onChange={(e) => setSettings({ tone: e.target.value as any })}><option value="classic">{t('ui.tone.classic')}</option><option value="grim">{t('ui.tone.grim')}</option><option value="whimsical">{t('ui.tone.whimsical')}</option></select></label>
       <label>{t('ui.rating')} <select value={settings.rating} onChange={(e) => setSettings({ rating: e.target.value as any })}><option value="family">{t('ui.rating.family')}</option><option value="teen">{t('ui.rating.teen')}</option></select></label>
       <label><input type="checkbox" checked={settings.sound} onChange={(e) => setSettings({ sound: e.target.checked })} /> {t('ui.sound')}</label>
+      <div className={`volumes${settings.sound ? '' : ' off'}`}>
+        {(['master', 'ambience', 'sfx', 'voice'] as const).map((k) => (
+          <label key={k}>
+            <span>{t(`ui.volume.${k}` as MsgKey)}</span>
+            <input type="range" min={0} max={100} value={Math.round(settings.volumes[k] * 100)} disabled={!settings.sound}
+              onChange={(e) => setSettings({ volumes: { ...settings.volumes, [k]: Number(e.target.value) / 100 } })} />
+          </label>
+        ))}
+      </div>
       <div className="muted">{t('ui.aiLabel', { mode: ai.mode === 'openai' ? `OpenAI ${ai.model}` : ai.mode })}</div>
       <button onClick={quitToTitle}>{t('ui.quit')}</button>
     </div>

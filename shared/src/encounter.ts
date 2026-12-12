@@ -31,6 +31,8 @@ export interface Unit {
   smart: boolean;
   tags: string[];
   gone?: 'dead' | 'fled' | 'spared';
+  /** Bark keys this unit already said, so each line fires once. */
+  barks?: string[];
 }
 
 export interface Encounter {
@@ -67,6 +69,7 @@ export type Fx =
   | { kind: 'heal'; id: string; amount: number }
   | { kind: 'die'; id: string }
   | { kind: 'flee'; id: string }
+  | { kind: 'bark'; id: string; text: string }
   | { kind: 'world' };
 
 export interface EncResult { state: GameState; enc: Encounter; events: GameEvent[]; fx: Fx[]; ok: boolean }
@@ -144,17 +147,33 @@ export function startEncounter(state: GameState, foesIn: Foe[], px: number, py: 
 const world = (c: Ctx): MapWorld => ensureWorld(c.s, c.enc.mapId);
 const occupied = (c: Ctx) => (x: number, y: number) => !!unitAt(c.enc, x, y);
 
+/** One in-character line from a unit, shown as a bubble over its sprite. Each key fires at most once per unit. */
+function bark(c: Ctx, u: Unit, key: MsgKey, params: Params = {}): void {
+  if (!alive(u)) return;
+  u.barks ??= [];
+  if (u.barks.includes(key)) return;
+  u.barks.push(key);
+  c.fx.push({ kind: 'bark', id: u.id, text: tr(key, { name: u.name, ...params }) });
+}
+
 export function hurt(c: Ctx, u: Unit, amount: number, crit = false): void {
   if (!alive(u) || amount <= 0) return;
   u.hp = Math.max(0, u.hp - amount);
   if (u.id === PLAYER) c.s.player.hp = u.hp;
   c.fx.push({ kind: 'hit', id: u.id, amount, crit });
+  if (u.side === 'enemy' && u.hp > 0) {
+    if (u.hp / u.maxHp <= 0.5) bark(c, u, u.boss ? 'bark.bossHalf' : 'bark.half');
+    if (u.morale < 35) bark(c, u, 'bark.wavers');
+  }
   if (u.hp > 0) return;
   if (u.id === PLAYER) { c.enc.over = 'lose'; c.events.push({ kind: 'warn', text: t('enc.youFall') }); return; }
   u.gone = 'dead';
   c.fx.push({ kind: 'die', id: u.id });
   c.events.push({ kind: 'gain', text: t('enc.defeated', { name: u.name }) });
-  for (const o of foes(c.enc)) if (!o.tags.includes('fearless')) o.morale -= 25;
+  for (const o of foes(c.enc)) {
+    if (!o.tags.includes('fearless')) o.morale -= 25;
+    bark(c, o, 'bark.allyDown');
+  }
   if (!foes(c.enc).length) c.enc.over = 'win';
 }
 
@@ -319,6 +338,7 @@ export function attackRoll(c: Ctx, a: Unit, t: Unit, opts: { extraDice?: number;
   const n = (1 + (opts.extraDice ?? 0)) * (crit ? 2 : 1);
   const amount = Math.max(1, dice(n, 6, c.rng) + a.dmg + (opts.bonus ?? 0));
   c.events.push({ kind: a.id === PLAYER ? 'gain' : 'warn', text: tr(`enc.${crit ? 'crit' : 'hit'}.${a.id === PLAYER ? 'you' : 'other'}` as MsgKey, { ...nums, n: amount }) });
+  if (crit && a.side === 'enemy') bark(c, a, 'bark.crit');
   hurt(c, t, amount, crit);
   return true;
 }

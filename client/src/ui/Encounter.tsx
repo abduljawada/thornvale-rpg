@@ -37,7 +37,7 @@ export function EncounterUi() {
         <div className="panel init">
           <small>{t('ui.enc.round', { n: enc.round })}</small>
           {enc.order.map((id) => enc.units.find((u) => u.id === id)!).filter((u) => u && E.alive(u)).map((u) => (
-            <span key={u.id} className={`${u.id === cur?.id ? 'cur' : ''} ${u.side}`}>{u.id === E.PLAYER ? t('ui.enc.you') : u.name}{u.side === 'enemy' ? <> <bdi>{u.hp}/{u.maxHp}</bdi></> : ''}</span>
+            <span key={u.id} className={`${u.id === cur?.id ? 'cur' : ''} ${u.side}`}>{u.id === E.PLAYER ? t('ui.enc.you') : u.name}{u.side === 'enemy' ? <> <bdi>{u.hp}/{u.maxHp}</bdi>{u.morale < 35 && <b className="waver" title={t('ui.enc.wavering')}>!</b>}</> : ''}</span>
           ))}
         </div>
         {intro && <div className="panel narration" dir="auto">{intro}</div>}

@@ -24,12 +24,12 @@ const items: ItemDef[] = [
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(items.map((i) => [i.id, i]));
 
 const enemies: EnemyDef[] = [
-  { id: 'slime', name: 'Green Slime', hp: 12, atk: 4, def: 0, xp: 10, gold: 3, loot: [{ item: 'slime_gel', chance: 0.7 }], color: '#5ccf6e', persona: 'A wobbling blob. It mostly gurgles.', tags: ['ooze', 'mindless'], speed: 3 },
-  { id: 'wolf', name: 'Grey Wolf', hp: 18, atk: 6, def: 1, xp: 16, gold: 4, loot: [{ item: 'wolf_pelt', chance: 0.6 }], color: '#8b8f99', persona: 'A hungry wolf. Growls, snarls, can be scared off.', tags: ['beast', 'afraid_of_fire'], speed: 6 },
-  { id: 'goblin', name: 'Goblin Raider', hp: 24, atk: 7, def: 2, xp: 24, gold: 10, loot: [{ item: 'goblin_totem', chance: 0.5 }, { item: 'potion', chance: 0.15 }], color: '#7fb04a', persona: 'A greedy, cowardly goblin who speaks broken Common and loves shiny things.', tags: ['humanoid', 'greedy', 'cowardly'], speed: 5, smart: true },
-  { id: 'skeleton', name: 'Crypt Skeleton', hp: 30, atk: 9, def: 3, xp: 35, gold: 12, loot: [{ item: 'potion', chance: 0.25 }], color: '#e8e2cf', persona: 'A rattling undead soldier bound to the Hollow King. Speaks in hollow whispers.', tags: ['undead', 'brittle', 'fearless'], speed: 4 },
-  { id: 'bandit', name: 'Sly Finn', hp: 36, atk: 8, def: 3, xp: 45, gold: 35, loot: [{ item: 'iron_sword', chance: 0.5 }], color: '#9b4dca', persona: 'A charming bandit who prefers talking to fighting.', tags: ['humanoid'], speed: 5, smart: true },
-  { id: 'hollow_king', name: 'The Hollow King', hp: 95, atk: 12, def: 4, xp: 220, gold: 150, loot: [{ item: 'hollow_crown', chance: 1 }], color: '#7b5cff', boss: true, persona: 'An ancient, arrogant lich-king who wants to drain the life from Thornvale. Speaks grandly.', tags: ['undead', 'fearless', 'hates_light'], speed: 3, smart: true },
+  { id: 'slime', name: 'Green Slime', hp: 9, atk: 4, def: 0, xp: 10, gold: 3, loot: [{ item: 'slime_gel', chance: 0.7 }], color: '#5ccf6e', persona: 'A wobbling blob. It mostly gurgles.', tags: ['ooze', 'mindless'], speed: 3 },
+  { id: 'wolf', name: 'Grey Wolf', hp: 14, atk: 6, def: 1, xp: 16, gold: 4, loot: [{ item: 'wolf_pelt', chance: 0.6 }], color: '#8b8f99', persona: 'A hungry wolf. Growls, snarls, can be scared off.', tags: ['beast', 'afraid_of_fire'], speed: 6 },
+  { id: 'goblin', name: 'Goblin Raider', hp: 18, atk: 8, def: 2, xp: 24, gold: 10, loot: [{ item: 'goblin_totem', chance: 0.5 }, { item: 'potion', chance: 0.15 }], color: '#7fb04a', persona: 'A greedy, cowardly goblin who speaks broken Common and loves shiny things.', tags: ['humanoid', 'greedy', 'cowardly'], speed: 5, smart: true },
+  { id: 'skeleton', name: 'Crypt Skeleton', hp: 24, atk: 9, def: 3, xp: 35, gold: 12, loot: [{ item: 'potion', chance: 0.25 }], color: '#e8e2cf', persona: 'A rattling undead soldier bound to the Hollow King. Speaks in hollow whispers.', tags: ['undead', 'brittle', 'fearless'], speed: 4 },
+  { id: 'bandit', name: 'Sly Finn', hp: 28, atk: 9, def: 3, xp: 45, gold: 35, loot: [{ item: 'iron_sword', chance: 0.5 }], color: '#9b4dca', persona: 'A charming bandit who prefers talking to fighting.', tags: ['humanoid'], speed: 5, smart: true },
+  { id: 'hollow_king', name: 'The Hollow King', hp: 80, atk: 13, def: 4, xp: 220, gold: 150, loot: [{ item: 'hollow_crown', chance: 1 }], color: '#7b5cff', boss: true, persona: 'An ancient, arrogant lich-king who wants to drain the life from Thornvale. Speaks grandly.', tags: ['undead', 'fearless', 'hates_light'], speed: 3, smart: true },
 ];
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(enemies.map((e) => [e.id, e]));
 

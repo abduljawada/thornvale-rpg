@@ -9,6 +9,19 @@ export function newSession() { HEADERS = { ...HEADERS, 'X-Session-Id': makeSessi
 /** The server always finishes a reply (falling back to its offline AI), so this only trips if the server itself is unreachable. */
 const STALL_MS = 25_000;
 
+/** Runs a request under the stall deadline, so a hung connection can never leave the UI waiting forever. */
+async function stalled<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), STALL_MS);
+  try {
+    return await run(ac.signal);
+  } catch (e: any) {
+    throw ac.signal.aborted ? new Error(t('net.noResponse')) : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function health(): Promise<{ ai: 'openai' | 'mock'; model: string | null }> {
   const r = await fetch('/api/health', { headers: HEADERS });
   return r.json();
@@ -54,9 +67,11 @@ async function readTalk(res: Response, onToken: (t: string) => void, kick: () =>
 }
 
 export async function battleTalk(body: { enemyId: string; message: string; tone: string; mod: number }): Promise<{ reply: string; outcome: BattleOutcome; dc: number; roll: number; success: boolean }> {
-  const r = await fetch('/api/battle/talk', { method: 'POST', headers: HEADERS, body: JSON.stringify({ ...body, lang: getLang() }) });
-  if (!r.ok) throw new Error(t('net.server', { status: r.status }));
-  return r.json();
+  return stalled(async (signal) => {
+    const r = await fetch('/api/battle/talk', { method: 'POST', headers: HEADERS, body: JSON.stringify({ ...body, lang: getLang() }), signal });
+    if (!r.ok) throw new Error(t('net.server', { status: r.status }));
+    return r.json();
+  });
 }
 
 export async function narrate(kind: string, detail: string, tone: string): Promise<string> {
@@ -69,10 +84,12 @@ export async function narrate(kind: string, detail: string, tone: string): Promi
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? t('net.server', { status: r.status }));
-  return j as T;
+  return stalled(async (signal) => {
+    const r = await fetch(url, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ?? t('net.server', { status: r.status }));
+    return j as T;
+  });
 }
 
 export const gmAct = (scene: GmScene, text: string, tone: string) => post<{ id: string | null; plan: GmPlan }>('/api/gm/act', { scene, text, tone, lang: getLang() });

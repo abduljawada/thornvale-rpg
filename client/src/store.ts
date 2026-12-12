@@ -4,13 +4,13 @@ import type { CheckedPlan, CheckResult, EncAction, EncResult, Encounter, EventKi
 import { enemyName, getLang, joinAnd, mapName, npcGreeting, npcName, setLang, t } from '@rpg/shared';
 import * as api from './api.ts';
 import { bus, type TalkBubble } from './game/bus.ts';
-import { setSoundEnabled, sfx } from './sfx.ts';
+import { cancelVoice, clampVolumes, duckAmbience, setAudioSettings, setCombat, sfx, startUtterance, stopAmbience, voiceForEnemy, voiceForNpc, voiceSay, type Volumes } from './audio/index.ts';
 
 export type Panel = null | 'inventory' | 'quests' | 'character' | 'menu' | 'shop' | 'help';
 export type Mode = 'title' | 'explore' | 'dialogue' | 'encounter';
 export interface Line { from: 'player' | 'npc' | 'system'; text: string; kind?: EventKind }
 export interface Toast { id: number; kind: EventKind; text: string }
-export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; lang: Lang }
+export interface Settings { tone: 'classic' | 'grim' | 'whimsical'; rating: 'family' | 'teen'; sound: boolean; volumes: Volumes; lang: Lang }
 export interface DialogueUi { npcId: string; lines: Line[]; streaming: boolean; suggestions: string[]; opening?: boolean }
 export interface EncUi { enc: Encounter; log: Line[]; busy: boolean; rewards: GameEvent[]; intro: string }
 export type Tool = null | { kind: 'throw'; item: string } | { kind: 'target'; prop: string; verb: string };
@@ -26,7 +26,7 @@ const defaultLang = (): Lang => (navigator.language?.toLowerCase().startsWith('a
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
   try { saved = JSON.parse(localStorage.getItem('thornvale-settings') ?? '{}'); } catch { /* corrupt or blocked storage: use defaults */ }
-  return { tone: 'classic', rating: 'family', sound: true, lang: defaultLang(), ...saved };
+  return { tone: 'classic', rating: 'family', sound: true, lang: defaultLang(), ...saved, volumes: clampVolumes(saved.volumes) };
 }
 
 /** Sets the shared translator's language and the page direction (Arabic is right-to-left). */
@@ -136,8 +136,6 @@ export const useGame = create<Store>((set, get) => {
   const autosave = () => get().game && get().mode !== 'encounter' && get().save('auto');
   const playFx = (fx: Fx[]) => {
     bus.emit('enc-fx', fx);
-    if (fx.some((f) => f.kind === 'hit' && f.id === E.PLAYER)) setTimeout(() => sfx('hurt'), 200);
-    else if (fx.some((f) => f.kind === 'hit')) sfx('hit');
   };
   const defeated = (g: GameState) => {
     const r = E.onPlayerDefeated(g);
@@ -182,7 +180,7 @@ export const useGame = create<Store>((set, get) => {
     ai: { mode: 'offline', model: null },
 
     async init() {
-      setSoundEnabled(get().settings.sound);
+      setAudioSettings(get().settings);
       try { const h = await api.health(); set({ ai: { mode: h.ai, model: h.model } }); } catch { set({ ai: { mode: 'offline', model: null } }); }
     },
 
@@ -198,6 +196,8 @@ export const useGame = create<Store>((set, get) => {
       try {
         const game = E.migrate(JSON.parse(raw));
         set({ game, loadSeq: get().loadSeq + 1, mode: 'explore', panel: null, dialogue: null, enc: null, improv: null, propMenu: null, tool: null, victory: false });
+        duckAmbience(false);
+        cancelVoice();
         get().toast([{ kind: 'info', text: t('game.loaded') }]);
         return true;
       } catch { return false; }
@@ -209,20 +209,24 @@ export const useGame = create<Store>((set, get) => {
       localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(g));
       const date = new Date().toLocaleString(getLang() === 'ar' ? 'ar-u-nu-latn' : undefined);
       localStorage.setItem(`${SAVE_PREFIX}${slot}-meta`, t('save.meta', { name: g.player.name, level: g.player.level, map: mapName(g.player.map), date }));
-      if (slot !== 'auto') get().toast([{ kind: 'info', text: t('game.saved', { slot }) }]);
+      if (slot !== 'auto') { get().toast([{ kind: 'info', text: t('game.saved', { slot }) }]); sfx('save'); }
     },
 
     saves() {
       return ['auto', '1', '2', '3'].map((slot) => ({ slot, label: localStorage.getItem(`${SAVE_PREFIX}${slot}-meta`) ?? '' })).filter((s) => s.label || s.slot !== 'auto');
     },
 
-    quitToTitle() { autosave(); set({ mode: 'title', panel: null, dialogue: null, enc: null, improv: null }); },
+    quitToTitle() { autosave(); cancelVoice(); duckAmbience(false); setCombat(false); set({ mode: 'title', panel: null, dialogue: null, enc: null, improv: null }); },
 
     resetForNextVisitor(lang: Lang = defaultLang()) {
       try {
         for (const k of Object.keys(localStorage)) if (k.startsWith(SAVE_PREFIX)) localStorage.removeItem(k);
       } catch { /* storage blocked: nothing was saved */ }
       api.newSession();
+      cancelVoice();
+      duckAmbience(false);
+      setCombat(false);
+      stopAmbience();
       set({ game: null, mode: 'title', panel: null, dialogue: null, enc: null, tool: null, propMenu: null, improv: null, toasts: [], victory: false });
       // After clearing the game, so a language change has no open dialogue to re-greet.
       // Sound, tone and rating stay the operator's choice; the demo's language always starts at `lang`.
@@ -233,7 +237,7 @@ export const useGame = create<Store>((set, get) => {
     setSettings(s) {
       const settings = { ...get().settings, ...s };
       try { localStorage.setItem('thornvale-settings', JSON.stringify(settings)); } catch { /* storage blocked: keep settings for this session */ }
-      setSoundEnabled(settings.sound);
+      setAudioSettings({ sound: settings.sound, volumes: settings.volumes });
       const langChanged = settings.lang !== get().settings.lang;
       if (langChanged) applyLang(settings.lang);
       set({ settings });
@@ -242,7 +246,12 @@ export const useGame = create<Store>((set, get) => {
       if (langChanged && d && !d.streaming && !d.lines.some((l) => l.from === 'player')) get().openDialogue(d.npcId, d.opening);
     },
 
-    setPanel(panel) { set({ panel }); },
+    setPanel(panel) {
+      const prev = get().panel;
+      set({ panel });
+      if (panel && panel !== prev) sfx('open');
+      else if (!panel && prev) sfx('close');
+    },
 
     toast(events) {
       if (!events.length) return;
@@ -264,7 +273,7 @@ export const useGame = create<Store>((set, get) => {
       return r.ok;
     },
 
-    pickup(id) { return commit(E.pickup(get().game!, id)); },
+    pickup(id) { const ok = commit(E.pickup(get().game!, id)); if (ok) sfx('pickup'); return ok; },
 
     openDialogue(npcId, opening = false) {
       const g = get().game!;
@@ -272,19 +281,37 @@ export const useGame = create<Store>((set, get) => {
       const ns = g.npcs[npcId];
       const lines: Line[] = ns.history.slice(-6).map((h) => ({ ...h }));
       if (lines.length) lines.push({ from: 'system', text: t('dlg.remembers', { npc: npcName(npcId) }), kind: 'info' });
-      lines.push({ from: 'npc', text: ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again') : npcGreeting(npcId) });
+      // The world changes what people say first: a finished quest or a fallen King beats small talk.
+      const ready = Object.values(g.quests).some((q) => q.status === 'active' && g.questDefs[q.id]?.giver === npcId && E.questReady(g, q.id));
+      const won = !!g.flags['game:won'];
+      const greeting = ready ? t('dlg.greetReady')
+        : won ? t('dlg.greetWon')
+        : ns.history.length ? t(ns.relationship >= 3 ? 'dlg.againFriend' : ns.relationship <= -3 ? 'dlg.againHostile' : 'dlg.again')
+        : npcGreeting(npcId);
+      lines.push({ from: 'npc', text: greeting });
       const suggestions = opening
         ? [t(E.NPCS[npcId]?.learnsName ? 'dlg.sug.name' : 'dlg.sug.song'), t('dlg.sug.gossip'), t('dlg.sug.king')]
         : [t(npc.givesQuests ? 'dlg.sug.help' : 'dlg.sug.want'), t(npc.shop ? 'dlg.sug.sell' : 'dlg.sug.rumors'), t('dlg.sug.about')];
       if (opening) lines.push({ from: 'system', text: t('dlg.openingHint'), kind: 'info' });
       set({ mode: 'dialogue', dialogue: { npcId, lines, streaming: false, suggestions, opening }, panel: null, improv: null, propMenu: null });
-      sfx('blip');
+      duckAmbience(true);
+      sfx('open');
+      voiceSay(voiceForNpc(npcId), greeting);
     },
 
     closeDialogue() {
-      const opening = get().dialogue?.opening;
+      const d = get().dialogue;
+      const opening = d?.opening;
       set({ mode: 'explore', dialogue: null, panel: null });
+      duckAmbience(false);
+      cancelVoice();
+      sfx('close');
       autosave();
+      // The mood is decoration for the scene: it must never keep the dialogue open if the scene hiccups.
+      if (d) {
+        const rel = get().game?.npcs[d.npcId]?.relationship ?? 0;
+        try { bus.emit('npc-mood', { id: d.npcId, mood: rel >= 3 ? 'warm' : rel <= -3 ? 'cold' : 'neutral' }); } catch { /* presentation only */ }
+      }
       if (opening) get().toast([{ kind: 'info', text: t('ui.controlsHint') }]);
     },
 
@@ -297,11 +324,12 @@ export const useGame = create<Store>((set, get) => {
       const upd = (f: (d: DialogueUi) => DialogueUi) => { const cur = get().dialogue; if (cur && cur.npcId === npcId) set({ dialogue: f(cur) }); };
       upd((cur) => ({ ...cur, streaming: true, suggestions: [], lines: [...cur.lines, { from: 'player', text: text.trim() }, { from: 'npc', text: '' }] }));
       let reply = '';
+      const utter = startUtterance(voiceForNpc(npcId));
       try {
         const res = await api.talkStream(ctx, (tok) => {
           reply += tok;
+          utter.feed(reply);
           upd((cur) => { const lines = cur.lines.slice(); lines[lines.length - 1] = { from: 'npc', text: cleanReply(reply) }; return { ...cur, lines }; });
-          if (Math.random() < 0.3) sfx('blip');
         });
         const r = E.applyNpcActions(get().game!, npcId, res.actions, res.roll);
         const ns = r.state.npcs[npcId];
@@ -326,18 +354,18 @@ export const useGame = create<Store>((set, get) => {
       }
     },
 
-    buy(item) { const d = get().dialogue; if (d) commit(E.buyItem(get().game!, d.npcId, item)); },
-    sell(item) { const d = get().dialogue; if (d) commit(E.sellItem(get().game!, d.npcId, item)); },
+    buy(item) { const d = get().dialogue; if (d && commit(E.buyItem(get().game!, d.npcId, item))) sfx('coin'); },
+    sell(item) { const d = get().dialogue; if (d && commit(E.sellItem(get().game!, d.npcId, item))) sfx('coin'); },
     use(item) {
       if (get().mode === 'encounter') { get().encAct({ type: 'item', item }); set({ panel: null }); return; }
-      commit(E.useItem(get().game!, item));
+      if (commit(E.useItem(get().game!, item))) sfx('item');
     },
-    equip(item) { if (get().mode !== 'encounter') commit(E.equipItem(get().game!, item)); },
+    equip(item) { if (get().mode !== 'encounter' && commit(E.equipItem(get().game!, item))) sfx('equip'); },
     rest() {
       const d = get().dialogue;
       if (!d) return;
       const r = E.rest(get().game!, d.npcId);
-      if (commit(r)) set({ dialogue: { ...d, lines: [...d.lines, ...r.events.map(toLine)] } });
+      if (commit(r)) { sfx('heal'); set({ dialogue: { ...d, lines: [...d.lines, ...r.events.map(toLine)] } }); }
     },
 
     setTool(tool) { set({ tool, propMenu: null }); },
@@ -367,7 +395,9 @@ export const useGame = create<Store>((set, get) => {
       bus.emit('enc-start', r.enc);
       playFx(r.fx);
       if (dur) setTimeout(() => { const c = get().enc; if (c) set({ enc: { ...c, busy: false } }); }, dur);
-      sfx('hurt');
+      duckAmbience(false);
+      setCombat(true);
+      sfx('battle');
       const names = joinAnd([...new Set(foes.map((f) => enemyName(f.enemyId)))]);
       api.narrate('battle_start', t('narr.battle', { names, hero: g.player.name, map: mapName(g.player.map) }), get().settings.tone).then((text) => {
         const c = get().enc;
@@ -400,6 +430,7 @@ export const useGame = create<Store>((set, get) => {
         const r = E.spendAction(get().game!, c.enc, (ctx) => E.applyTalk(ctx, targetId, res.outcome as TalkOutcome, res.success), Math.random, true);
         const spoken = cleanReply(res.reply);
         bus.emit('enc-talk', { id: targetId, text: spoken } satisfies TalkBubble);
+        voiceSay(voiceForEnemy(foe.enemyId), spoken);
         const extra: Line[] = [{ from: 'npc', text: `${foe.name}: ${spoken}` }];
         if (res.dc < 99) extra.push({ from: 'system', text: t('enc.speechCheck', { roll: res.roll, dc: res.dc, result: t(res.success ? 'check.success' : 'check.failure') }), kind: 'check' });
         afterEnc(r, extra);
@@ -416,6 +447,7 @@ export const useGame = create<Store>((set, get) => {
       if (cur.enc.over === 'lose') g = defeated(g);
       const end: EncEnd = { outcome: cur.enc.over, units: cur.enc.units.map((u) => ({ id: u.id, gone: u.gone, x: u.x, y: u.y, npcId: u.npcId })) };
       set({ game: g, mode: 'explore', enc: null, tool: null, propMenu: null, improv: null });
+      setCombat(false);
       bus.emit('enc-end', end);
       autosave();
     },
@@ -451,6 +483,7 @@ export const useGame = create<Store>((set, get) => {
       const im = get().improv;
       if (!im?.plan?.feasible || !im.id || im.phase !== 'plan') return;
       set({ improv: { ...im, phase: 'rolling' } });
+      sfx('dice');
       try {
         const dice = im.plan.check ? (await api.gmRoll(im.id)).dice : [10, 10];
         const check = E.rollCheck(get().game!, im.plan, dice);
@@ -467,6 +500,7 @@ export const useGame = create<Store>((set, get) => {
       const g = get().game;
       if (!im?.plan || !im.id || im.phase !== 'rolled' || !g?.inspiration) return;
       set({ game: { ...g, inspiration: 0 }, improv: { ...im, phase: 'rolling', rerolled: true } });
+      sfx('dice');
       get().toast([{ kind: 'info', text: t('gm.reroll') }]);
       try {
         const dice = (await api.gmRoll(im.id)).dice;
